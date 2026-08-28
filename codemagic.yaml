@@ -3,7 +3,7 @@ workflows:
     name: Android build
     instance_type: linux_x2
     environment:
-      flutter: 2.10.5
+      flutter: stable
     scripts:
       - name: Get Flutter packages
         script: flutter pub get

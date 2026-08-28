@@ -7,7 +7,7 @@ import 'package:online_food_app/widgets/food_rating.dart';
 
 class FoodDetail extends StatefulWidget {
   final FoodModel foodData;
-  FoodDetail({@required this.foodData});
+  FoodDetail({required this.foodData});
   @override
   _FoodDetailState createState() => _FoodDetailState();
 }

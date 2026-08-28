@@ -1,4 +1,3 @@
-import 'package:animate_do/animate_do.dart';
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -82,12 +81,11 @@ class _FoodListState extends State<FoodList> {
             Expanded(
               child: CustomScrollView(
                 slivers: <Widget>[
-                  SliverStaggeredGrid.countBuilder(
+                    SliverMasonryGrid.count(
                       crossAxisCount: 2,
-                      staggeredTileBuilder: (_) => StaggeredTile.fit(1),
                       mainAxisSpacing: 15,
                       crossAxisSpacing: 15,
-                      itemCount: foods.length,
+                      childCount: foods.length,
                       itemBuilder: (context, index) => index == 0
                           ? 
                            Container(

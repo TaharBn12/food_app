@@ -4,7 +4,7 @@ import 'package:online_food_app/model/food_model.dart';
 
 class FoodCard extends StatelessWidget {
     final FoodModel foodData;
-  FoodCard({@required this.foodData});
+  FoodCard({required this.foodData});
   @override
   Widget build(BuildContext context) {
     return   Container(
