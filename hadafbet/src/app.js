@@ -14,11 +14,12 @@ import { createGames } from './games.js';
 import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
+import { createDetails } from './shared/details.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2',
 };
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com; object-src 'none'; base-uri 'self'; form-action 'self'";
 const COOKIE = 'hb_session';
@@ -37,7 +38,7 @@ function createLimiter() {
   };
 }
 
-export function createApp(db, { mail = createMailer(config.mail) } = {}) {
+export function createApp(db, { mail = createMailer(config.mail), details = createDetails() } = {}) {
   const clients = new Set();
   const send = (client, event, data) => client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
@@ -132,6 +133,12 @@ export function createApp(db, { mail = createMailer(config.mail) } = {}) {
       const match = matches.find(param);
       if (!match) throw new AppError('المباراة غير موجودة', 404);
       return { match: matches.serialize(match), history: await matches.history(param) };
+    }],
+    ['GET', /^\/api\/matches\/([\w-]+)\/details$/, false, ({ param, ip }) => {
+      limit(`details|${ip}`, 60, 60_000);
+      const match = matches.find(param);
+      if (!match) throw new AppError('المباراة غير موجودة', 404);
+      return details(match);
     }],
     ['POST', /^\/api\/register$/, false, async ({ req, body, ip, res }) => {
       limit(`register|${ip}`, 10, 3_600_000);

@@ -31,6 +31,7 @@ const MESSAGES = {
 
 start({
   auth: 'user',
+  parent: 'menu',
   load: async () => state.user,
   render: view,
   async submit(el) {

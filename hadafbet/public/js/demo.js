@@ -6,6 +6,7 @@
  */
 import { AppError } from './errors.js';
 import { combinedOdds, gradeSelection, parseStake, settlement } from './shared/bets.js';
+import { createDetails } from './shared/details.js';
 import { createEspn } from './shared/espn.js';
 import { games } from './shared/games.js';
 import { referralRules, rules } from './shared/rules.js';
@@ -267,6 +268,8 @@ export const stream = { addEventListener: (type, fn) => listeners.set(type, fn),
 
 const historyOf = (id) => ((leading ? history : read(FEED)?.history)?.[id] ?? []).map(([at, home, draw, away]) => ({ at, home, draw, away }));
 
+const details = createDetails();
+
 async function handle(path, body) {
   const [head, tail] = path.split('/');
   const post = body !== undefined;
@@ -274,6 +277,7 @@ async function handle(path, body) {
   if (path === 'me') return { user: publicUser(need(load())) };
   if (head === 'matches') {
     if (!rows.has(tail)) throw new AppError('المباراة غير موجودة', 404);
+    if (path.endsWith('/details')) return details(rows.get(tail));
     return { match: serialize(rows.get(tail)), history: historyOf(tail) };
   }
   if (path === 'register') return register(body);

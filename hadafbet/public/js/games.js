@@ -2,18 +2,13 @@ import { $, api, html, points, store, toast } from './util.js';
 import { state } from './state.js';
 import { setBalance } from './shell.js';
 
-const art = {
-  rocket: html`<svg viewBox="0 0 120 70" aria-hidden="true"><path d="M8 62C46 60 78 48 98 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M106 4 84 14l14 10z" fill="currentColor"/></svg>`,
-  dice: html`<svg viewBox="0 0 120 70" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4"><rect x="22" y="12" width="44" height="44" rx="9"/><rect x="74" y="22" width="34" height="34" rx="7"/></g><g fill="currentColor"><circle cx="34" cy="24" r="4"/><circle cx="44" cy="34" r="4"/><circle cx="54" cy="44" r="4"/><circle cx="84" cy="46" r="3.4"/><circle cx="98" cy="32" r="3.4"/></g></svg>`,
-  penalty: html`<svg viewBox="0 0 120 70" aria-hidden="true"><path d="M16 60V10h88v50" fill="none" stroke="currentColor" stroke-width="4"/><path d="M16 26h88M16 43h88M38 10v50M60 10v50M82 10v50" stroke="currentColor" opacity=".3"/><circle cx="84" cy="26" r="9" fill="currentColor"/></svg>`,
-};
 const GAMES = {
   rocket: { name: 'الصاروخ', text: 'اختر المضاعف قبل أن ينفجر', go: 'أطلق' },
   dice: { name: 'النرد', text: 'حدد نسبة فوزك بنفسك', go: 'ارمِ النرد' },
   penalty: { name: 'ضربة جزاء', text: 'سدد بعيدًا عن الحارس', go: 'سدد' },
 };
 export const gameCards = () => html`<div class="games">${Object.entries(GAMES).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
-  <span class="game-art">${art[id]}</span><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;
+  <img src="img/${id}.webp" alt="" width="420" height="420"><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;
 
 const CORNERS = { right: 'اليمين', center: 'الوسط', left: 'اليسار' };
 

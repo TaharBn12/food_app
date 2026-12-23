@@ -14,6 +14,7 @@ const view = ({ transactions }, user) => html`<section class="panel wallet-top">
 
 start({
   auth: 'user',
+  parent: 'menu',
   settles: true,
   load: () => api('wallet'),
   render: (data) => view(data, state.user),

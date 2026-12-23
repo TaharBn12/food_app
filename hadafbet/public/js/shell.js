@@ -1,49 +1,48 @@
 /** Everything the pages share: header, menus, slip, live updates and form handling. */
-import { $, DEMO, REMOTE, api, groupBy, html, mount, openStream, points, showFlash, toast, visit } from './util.js';
+import { $, $$, DEMO, REMOTE, api, groupBy, html, mount, openStream, points, showFlash, toast, visit } from './util.js';
 import { SPORTS, byStatus, leagueName, leagueRank, state } from './state.js';
 import { closeSlip, initSlip, refreshSlip, renderSlip, slipActions, toggle } from './slip.js';
 import { applyMatches } from './matches.js';
+import { icon } from './icons.js';
+import { toggleFav } from './fav.js';
 
 export const PAGE = location.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
 export const params = new URLSearchParams(location.search);
 
-const NAV = [
-  ['index', 'الرئيسية'], ['live', 'مباشر'], ['upcoming', 'القادمة'], ['results', 'النتائج'], ['games', 'الألعاب'], ['referrals', 'الإحالة'],
-];
-const ICONS = {
-  football: html`<path d="M12 7.6 8.2 10.4l1.4 4.4h4.8l1.4-4.4zM12 7.6V3.2M8.2 10.4 4 9M9.6 14.8 7 18.6M14.4 14.8 17 18.6M15.8 10.4 20 9"/>`,
-  basketball: html`<path d="M3 12h18M12 3v18M5.8 5.6c3.6 3.4 3.6 9.4 0 12.8M18.2 5.6c-3.6 3.4-3.6 9.4 0 12.8"/>`,
-  handball: html`<path d="M4.5 7.5c5 .5 9 4 10 12.5M19.5 7.5c-3 0-6.5 2-8 6M9 3.6c1 2 3.5 4 11.5 5"/>`,
-  other: html`<path d="M8 12h8M12 8v8"/>`,
-};
-const icon = (sport) => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>${ICONS[sport]}</svg>`;
+document.body.dataset.page = PAGE;
 
+const NAV = [
+  ['index', 'الأبرز', 'top'], ['live', 'مباشر', 'live'], ['upcoming', 'القادمة', 'upcoming'],
+  ['results', 'النتائج', 'results'], ['games', 'الألعاب', 'games'], ['referrals', 'الإحالة', 'referrals'],
+];
 const loginPage = `login.html?next=${encodeURIComponent(`${PAGE}.html${location.search}`)}`; // comes back here afterwards
 
 let page = {};
 let data = null;
 
-const link = ([name, label]) => html`<a href="${name}.html" ${(PAGE === name || page.parent === name) && html`aria-current="page"`}>${label}</a>`;
+const link = ([name, label, sign]) => html`<a href="${name}.html" ${(PAGE === name || page.parent === name) && html`aria-current="page"`}>${icon(sign)}<span>${label}</span></a>`;
+const tool = (href, label, sign, cls = '') => html`<a class="round ${cls}" href="${href}" aria-label="${label}" title="${label}">${icon(sign)}</a>`;
 
 export function renderChrome() {
-  mount($('#header'), html`<div class="top"><div class="wrap">
-      <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="32" height="32"><span>هدف<b>بت</b></span></a>
-      <div class="account">${state.user
-        ? html`<a class="balance" href="wallet.html" title="المحفظة"><span id="balance">${points(state.user.balance)}</span> نقطة</a>
-          <a class="wide-only" href="bets.html">توقعاتي</a>${state.user.admin && html`<a href="admin.html">الإدارة</a>`}<a href="account.html">حسابي</a><button class="link wide-only" data-action="logout">خروج</button>`
-        : html`<a class="btn outline" href="login.html">تسجيل الدخول</a><a class="btn white" href="register.html">إنشاء حساب</a>`}</div>
-    </div></div>
-    <nav class="menu" aria-label="الرئيسي"><div class="wrap">${NAV.map(link)}</div></nav>`);
+  const { user } = state;
+  mount($('#header'), html`<div class="bar">
+      <div class="account">${user
+        ? html`<a class="balance" href="wallet.html" title="المحفظة"><i aria-hidden="true">+</i><span id="balance">${points(user.balance)}</span><small>نقطة</small></a>`
+        : html`<a class="btn primary" href="register.html">إنشاء حساب</a>`}</div>
+      <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="30" height="30"><span>هدف<b>بت</b></span></a>
+      <div class="tools">${!user && html`<a class="btn" href="login.html">دخول</a>`}${tool('upcoming.html#search', 'بحث', 'search')}
+        ${tool('favorites.html', 'المفضلة', 'star', 'wide-only')}${user && tool('bets.html', 'توقعاتي', 'clock', 'wide-only')}${tool('menu.html', 'القائمة', 'menu', 'wide-only')}</div>
+      <nav class="tabs" aria-label="الرئيسي">${NAV.map(link)}</nav></div>`);
   mount($('#notice'), html`<p>${DEMO
     ? 'المباريات والأسعار حقيقية، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
     : 'المباريات والأسعار حقيقية، والنقاط افتراضية بلا قيمة مالية.'}
-    ${state.mail && state.user && !state.user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
-  mount($('#tabbar'), html`${[['index', 'الرئيسية'], ['live', 'مباشر']].map(link)}
-    <button data-action="slip-open">القسيمة<span class="slip-count"></span></button>
-    ${[['games', 'الألعاب'], state.user ? ['bets', 'توقعاتي'] : ['register', 'حساب جديد']].map(link)}`);
-  const menu = $('.menu .wrap');
-  const here = $('[aria-current]', menu);
-  if (here && menu.scrollWidth > menu.clientWidth) here.scrollIntoView({ block: 'nearest', inline: 'center' });
+    ${state.mail && user && !user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
+  mount($('#tabbar'), html`${[['index', 'الأبرز', 'top'], ['favorites', 'المفضلة', 'star']].map(link)}
+    <button data-action="slip-open"><i>${icon('ticket')}</i><span>القسيمة</span><span class="slip-count"></span></button>
+    ${[['bets', 'السجل', 'clock'], ['menu', 'القائمة', 'menu']].map(link)}`);
+  const tabs = $('.tabs');
+  const here = $('[aria-current]', tabs);
+  if (here && tabs.scrollWidth > tabs.clientWidth) here.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
 function renderSidebar() {
@@ -51,13 +50,19 @@ function renderSidebar() {
   const item = (on, href, label, count, cls = '') => html`<a class="${cls}" href="${href}" ${on && html`aria-current="page"`}><span>${label}</span><b>${count}</b></a>`;
   const [sport, league] = PAGE === 'sport' ? [params.get('sport'), params.get('league')] : [];
   mount($('#sidebar'), html`<h2>الرياضات</h2>
+    ${item(PAGE === 'upcoming', 'upcoming.html', html`${icon('all')}الكل`, open.length, 'side-sport')}
     ${[...groupBy(open, (m) => m.sport)].sort((a, b) => b[1].length - a[1].length).map(([key, list]) => html`
       ${item(sport === key && !league, `sport.html?sport=${key}`, html`${icon(key)}${SPORTS[key]}`, list.length, 'side-sport')}
       ${[...groupBy(list, (m) => m.league)].sort((a, b) => leagueRank(a[0]) - leagueRank(b[0]) || b[1].length - a[1].length).map(([name, l]) => item(league === name, `sport.html?sport=${key}&league=${encodeURIComponent(name)}`, html`<bdi>${leagueName(name)}</bdi>`, l.length))}`)}`);
 }
 
 export function draw() {
-  if (page.render) mount($('#content'), page.render(data));
+  if (page.render) {
+    // Rows the visitor has swiped stay where they were.
+    const swiped = $$('#content [data-swipe]').map((el) => [el.dataset.swipe, el.scrollLeft]).filter(([, at]) => at);
+    mount($('#content'), page.render(data));
+    for (const [name, at] of swiped) $(`#content [data-swipe="${name}"]`)?.scrollTo({ left: at, behavior: 'instant' });
+  }
   page.after?.(data);
 }
 
@@ -155,6 +160,7 @@ async function firstLoad() {
 const actions = {
   ...slipActions,
   pick: (el) => toggle(el.dataset.match, el.dataset.market, el.dataset.sel),
+  fav: (el) => { toggleFav(el); if (page.favs) draw(); },
   logout: async () => { await api('logout', {}); visit('index.html'); },
   restart: () => location.reload(),
 };
@@ -205,6 +211,7 @@ $('#view').addEventListener('submit', async (event) => {
  *   parent   menu item to highlight for a sub-page
  *   load     fetches the page's data; render(data) returns the markup for #content
  *   after    runs after each draw; submit(form) handles the page's forms
+ *   favs     redraw when a star is pressed
  *   live     redraw when matches start, end or appear; onMatches(changed) sees every update
  *   settles  reload when one of the user's bets is settled
  */
@@ -219,6 +226,7 @@ export async function start(options = {}) {
   }
   if (page.auth === 'user' && !state.user) return location.replace(loginPage);
   if (page.auth === 'guest' && state.user) return location.replace('index.html');
+  document.body.classList.add('ready');
   renderChrome();
   renderSidebar();
   initSlip({

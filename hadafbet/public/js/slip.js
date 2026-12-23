@@ -1,5 +1,6 @@
 import { $, $$, api, html, mount, points, price, store, toast, uuid } from './util.js';
 import { marketName, selectionName, state } from './state.js';
+import { icon } from './icons.js';
 
 const saved = store.read('hb_slip', {});
 const slip = {
@@ -59,7 +60,7 @@ function totals() {
 
 export function renderSlip() {
   const el = $('#slip');
-  const close = html`<button class="icon-btn slip-close" data-action="slip-close" aria-label="إغلاق القسيمة">✕</button>`;
+  const close = html`<button class="icon-btn slip-close" data-action="slip-close" aria-label="إغلاق القسيمة">${icon('close')}</button>`;
   if (!slip.items.length) {
     mount(el, html`<div class="slip-head"><h2>قسيمة التوقع</h2>${close}</div>
       <p class="empty">اضغط على سعر أي مباراة لتضيفه هنا.</p>
@@ -98,7 +99,7 @@ export function refreshSlip() {
   mount(list, slip.items.map((s) => {
     const now = current(s);
     return html`<li class="${now ? '' : 'closed'}">
-      <button class="icon-btn" data-action="slip-remove" data-key="${keyOf(s)}" aria-label="حذف ${s.home} - ${s.away}">✕</button>
+      <button class="icon-btn" data-action="slip-remove" data-key="${keyOf(s)}" aria-label="حذف ${s.home} - ${s.away}">${icon('close')}</button>
       <strong>${selectionName(s.market, s.selection, now?.line ?? s.line, s)}</strong>
       <span class="muted">${marketName(s.market, s.sport)}</span>
       <span class="muted">${s.home} - ${s.away}</span>
