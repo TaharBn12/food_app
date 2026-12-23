@@ -1,4 +1,4 @@
-import { $, html, percent, points, shortDate, store } from './util.js';
+import { $, DEMO, REMOTE, html, pathOf, percent, points, shortDate, store } from './util.js';
 import { marketName, selectionName } from './state.js';
 
 const INVITE_MS = 30 * 86_400_000;
@@ -14,15 +14,19 @@ function inviteCode() {
 const field = (name, label, attrs, hint) => html`<div class="field"><label for="f-${name}">${label}</label>
   <input id="f-${name}" name="${name}" ${attrs} aria-describedby="e-${name}"><small id="e-${name}">${hint}</small></div>`;
 
-export const loginView = () => html`<section class="auth panel"><h1>تسجيل الدخول</h1>
+const closedView = () => html`<section class="auth panel"><h1>الحسابات غير متاحة بعد</h1>
+  <p>هذه نسخة عرض للموقع. التسجيل والتوقعات والألعاب ونظام الإحالة تُفتح عند تشغيل الخادم.</p><br>
+  <a class="btn primary wide" href="/live">شاهد المباريات المباشرة</a></section>`;
+
+export const loginView = () => (DEMO ? closedView() : html`<section class="auth panel"><h1>تسجيل الدخول</h1>
   <form data-form="login" novalidate>
     ${field('identity', 'اسم المستخدم أو البريد', html`autocomplete="username" dir="ltr" required`)}
     ${field('password', 'كلمة المرور', html`type="password" autocomplete="current-password" dir="ltr" required`)}
     <p class="form-error" role="alert"></p>
     <button class="btn primary wide">دخول</button></form>
-  <p>ليس لديك حساب؟ <a href="/register">أنشئ حسابًا</a></p></section>`;
+  <p>ليس لديك حساب؟ <a href="/register">أنشئ حسابًا</a></p></section>`);
 
-export const registerView = () => html`<section class="auth panel"><h1>إنشاء حساب</h1>
+export const registerView = () => (DEMO ? closedView() : html`<section class="auth panel"><h1>إنشاء حساب</h1>
   <p class="lead">تبدأ بـ 10,000 نقطة افتراضية، و500 إضافية مع رمز دعوة.</p>
   <form data-form="register" novalidate>
     ${field('username', 'اسم المستخدم', html`autocomplete="username" dir="ltr" maxlength="20" required`, 'حروف لاتينية وأرقام، 3 على الأقل')}
@@ -32,7 +36,7 @@ export const registerView = () => html`<section class="auth panel"><h1>إنشا�
     <div class="field"><label class="check"><input type="checkbox" name="adult" id="f-adult" aria-describedby="e-adult"> عمري 18 سنة أو أكثر</label><small id="e-adult"></small></div>
     <p class="form-error" role="alert"></p>
     <button class="btn primary wide">إنشاء الحساب</button></form>
-  <p>لديك حساب؟ <a href="/login">سجّل الدخول</a></p></section>`;
+  <p>لديك حساب؟ <a href="/login">سجّل الدخول</a></p></section>`);
 
 const STATUS = { open: 'قيد الانتظار', won: 'رابح', lost: 'خاسر', void: 'مُلغى' };
 const TX = {
@@ -67,7 +71,8 @@ const KIND = { bet: 'عمولة توقع', game: 'عمولة لعبة', signup: 
 const LEVELS = ['أصدقاؤك مباشرة', 'أصدقاء أصدقائك', 'الدرجة الثالثة'];
 
 function inviteBox(d) {
-  const link = `${location.origin}/r/${d.code}`;
+  // A static host answers unknown paths with 404, so its invite link points at the home page.
+  const link = location.origin + (REMOTE ? `${pathOf('/')}?ref=${d.code}` : pathOf(`/r/${d.code}`));
   const text = encodeURIComponent('انضم إليّ في هدف بت وخذ 500 نقطة إضافية');
   const url = encodeURIComponent(link);
   return html`<section class="invite">

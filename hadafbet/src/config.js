@@ -20,6 +20,10 @@ export const config = {
   liveOddsMaxAge: num('LIVE_ODDS_MAX_AGE_SECONDS', 60) * 1000,
   cookieCrossSite: env.COOKIE_CROSS_SITE === '1',
   cookieSecure: env.COOKIE_SECURE === '1' || env.COOKIE_CROSS_SITE === '1',
+  // Header set by the hosting edge with the visitor's address (Render: cf-connecting-ip).
+  clientIpHeader: (env.CLIENT_IP_HEADER || '').toLowerCase(),
+  // Sites on other origins allowed to use the API, e.g. https://name.github.io
+  allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
   trustProxyHops: num('TRUST_PROXY_HOPS', 0),
 };
 

@@ -1,4 +1,4 @@
-import { $$, api, dayKey, dayName, groupBy, html, price, shortDate, time } from './util.js';
+import { $$, DEMO, api, dayKey, dayName, groupBy, html, price, shortDate, time } from './util.js';
 import { MARKETS, SPORTS, byStatus, marketName, selectionName, state } from './state.js';
 import { isPicked } from './slip.js';
 import { gamesStrip } from './games.js';
@@ -48,7 +48,7 @@ export function homeView() {
   const later = upcoming.filter((m) => !isToday(m)).slice(0, 12);
   return html`
     <h1 class="sr-only">مباريات اليوم والمباريات المباشرة</h1>
-    ${!state.user && html`<section class="welcome"><div><h2>توقّع مباريات اليوم مجانًا</h2>
+    ${!state.user && !DEMO && html`<section class="welcome"><div><h2>توقّع مباريات اليوم مجانًا</h2>
       <p>أنشئ حسابًا وابدأ بـ 10,000 نقطة افتراضية.</p></div><a class="btn accent" href="/register">إنشاء حساب</a></section>`}
     ${gamesStrip()}
     <div class="section-head"><h2><i class="dot"></i>مباشر الآن</h2><a href="/live">كل المباشر</a></div>

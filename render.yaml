@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: hadafbet-api
+    runtime: node
+    region: frankfurt
+    # The free plan erases local files, including the SQLite database, whenever
+    # the service sleeps, restarts or redeploys. Use it for trials only.
+    plan: free
+    rootDir: hadafbet
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: ALLOWED_ORIGINS
+        value: https://taharbn12.github.io
+      # On a paid plan, keep the data by uncommenting this and the disk below.
+      # - key: DB_PATH
+      #   value: /var/data/hadafbet.db
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1

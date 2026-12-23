@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -53,11 +54,34 @@ export function createApp(db) {
   const app = { matches, provider: null };
 
   const clientIp = (req) => {
+    const edge = config.clientIpHeader && req.headers[config.clientIpHeader];
+    if (edge) return String(edge);
     const hops = config.trustProxyHops;
     const chain = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     return (hops && chain.at(-hops)) || req.socket.remoteAddress || 'unknown';
   };
-  const tokenOf = (req) => /(?:^|;\s*)hb_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+  // Browsers block third-party cookies, so a site on another origin sends a bearer token.
+  const tokenOf = (req) =>
+    /^Bearer ([\w-]+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)hb_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+  const isRemote = (req) => config.allowedOrigins.includes(req.headers.origin);
+  const signedIn = (req, res, session) => {
+    setCookie(res, session.token, session.maxAge);
+    return { user: auth.userFor(session.token), ...(isRemote(req) && { token: session.token }) };
+  };
+  // EventSource cannot send headers; a short-lived single-use ticket keeps the token out of URLs.
+  const tickets = new Map();
+  function issueTicket(userId) {
+    const now = Date.now();
+    for (const [key, entry] of tickets) if (entry.expires < now) tickets.delete(key);
+    const ticket = randomBytes(24).toString('base64url');
+    tickets.set(ticket, { userId, expires: now + 30_000 });
+    return ticket;
+  }
+  function redeemTicket(ticket) {
+    const entry = tickets.get(ticket);
+    tickets.delete(ticket);
+    return entry && entry.expires > Date.now() ? entry.userId : undefined;
+  }
   const setCookie = (res, token, maxAge) => {
     const flags = config.cookieCrossSite ? 'SameSite=None; Partitioned; Secure' : `SameSite=Lax${config.cookieSecure ? '; Secure' : ''}`;
     res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; Max-Age=${maxAge}; ${flags}`);
@@ -91,24 +115,28 @@ export function createApp(db) {
       provider: { name: app.provider?.name, simulated: app.provider?.simulated ?? false },
       rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
     })],
+    ['GET', /^\/api\/health$/, false, () => ({ ok: true })],
+    ['POST', /^\/api\/stream-ticket$/, true, ({ user }) => ({ ticket: issueTicket(user.id) })],
+    ['POST', /^\/api\/invite$/, false, ({ body, ip }) => {
+      limit(`invite|${ip}`, 60, 60_000);
+      return { known: referrals.trackClick(body.code, ip) };
+    }],
     ['GET', /^\/api\/me$/, true, ({ user }) => ({ user })],
     ['GET', /^\/api\/matches\/([\w-]+)$/, false, ({ param }) => {
       const row = matches.find(param);
       if (!row) throw new AppError('المباراة غير موجودة', 404);
       return { match: matches.serialize(row), history: matches.history(param) };
     }],
-    ['POST', /^\/api\/register$/, false, async ({ body, ip, res }) => {
+    ['POST', /^\/api\/register$/, false, async ({ req, body, ip, res }) => {
       limit(`register|${ip}`, 10, 3_600_000);
       const session = await auth.register(body, ip);
-      setCookie(res, session.token, session.maxAge);
-      return { user: auth.userFor(session.token) };
+      return signedIn(req, res, session);
     }],
-    ['POST', /^\/api\/login$/, false, async ({ body, ip, res }) => {
+    ['POST', /^\/api\/login$/, false, async ({ req, body, ip, res }) => {
       limit(`login|${ip}`, 40, 600_000);
       limit(`login|${ip}|${String(body.identity).toLowerCase().slice(0, 254)}`, 8, 600_000);
       const session = await auth.login(body);
-      setCookie(res, session.token, session.maxAge);
-      return { user: auth.userFor(session.token) };
+      return signedIn(req, res, session);
     }],
     ['POST', /^\/api\/logout$/, false, ({ req, res }) => {
       auth.logout(tokenOf(req));
@@ -137,7 +165,7 @@ export function createApp(db) {
       const match = pattern.exec(path);
       if (!match) continue;
       if (method !== req.method) { methodMismatch = true; continue; }
-      // A custom header forces a CORS preflight, which we never approve: blocks CSRF.
+      // A custom header forces a CORS preflight, approved only for ALLOWED_ORIGINS: blocks CSRF.
       if (method === 'POST' && req.headers['x-requested-with'] !== 'hadafbet') throw new AppError('طلب غير صالح', 403);
       const user = auth.userFor(tokenOf(req));
       if (needsUser && !user) throw new AppError('سجّل الدخول أولًا', 401);
@@ -147,10 +175,10 @@ export function createApp(db) {
     throw new AppError('غير موجود', methodMismatch ? 405 : 404);
   }
 
-  function stream(req, res) {
+  function stream(req, res, ticket) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
     res.write('retry: 3000\n\n');
-    const client = { res, userId: auth.userFor(tokenOf(req))?.id };
+    const client = { res, userId: ticket ? redeemTicket(ticket) : auth.userFor(tokenOf(req))?.id };
     clients.add(client);
     res.on('close', () => clients.delete(client));
   }
@@ -180,8 +208,23 @@ export function createApp(db) {
     res.setHeader('Referrer-Policy', 'same-origin');
     if (!config.cookieCrossSite) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     try {
-      const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-      if (path === '/api/stream' && req.method === 'GET') return stream(req, res);
+      const url = new URL(req.url, 'http://x');
+      const path = decodeURIComponent(url.pathname);
+      if (path.startsWith('/api/')) {
+        res.setHeader('Vary', 'Origin');
+        if (isRemote(req)) {
+          res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+          if (req.method === 'OPTIONS') {
+            res.writeHead(204, {
+              'Access-Control-Allow-Methods': 'GET, POST',
+              'Access-Control-Allow-Headers': 'Content-Type, X-Requested-With, Authorization',
+              'Access-Control-Max-Age': '7200',
+            });
+            return res.end();
+          }
+        }
+      }
+      if (path === '/api/stream' && req.method === 'GET') return stream(req, res, url.searchParams.get('ticket'));
       if (path.startsWith('/api/')) return await api(req, res, path);
       const invite = /^\/r\/([A-Za-z0-9]{4,12})$/.exec(path);
       if (invite) {
