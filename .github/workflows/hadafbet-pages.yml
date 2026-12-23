@@ -36,8 +36,8 @@ jobs:
       - run: npm run build:pages
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          # Repository variable; while unset accounts live in each visitor's browser.
-          API_URL: ${{ vars.API_URL }}
+          # The server's address. A repository variable with this name overrides it.
+          API_URL: ${{ vars.API_URL || 'https://hadafbet-api.onrender.com' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: hadafbet/dist
