@@ -21,11 +21,9 @@ if (given) {
 await rm(out, { recursive: true, force: true });
 await cp(new URL('public/', root), out, { recursive: true });
 await writeFile(new URL('js/site-config.js', out), `export const API = ${JSON.stringify(api)};\n`);
-if (api === 'demo') {
-  // The browser runs the same rules as the server.
-  await cp(new URL('src/errors.js', root), new URL('js/errors.js', out));
-  await cp(new URL('src/shared/', root), new URL('js/shared/', out), { recursive: true });
-}
+// The browser runs some of the server's rules (all of them in the demo).
+await cp(new URL('src/errors.js', root), new URL('js/errors.js', out));
+await cp(new URL('src/shared/', root), new URL('js/shared/', out), { recursive: true });
 
 const connect = api === 'demo' ? ' https://site.api.espn.com' : ` ${api}`;
 const csp = `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com; connect-src 'self'${connect}; object-src 'none'; form-action 'self'`;

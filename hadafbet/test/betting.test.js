@@ -86,7 +86,7 @@ test('ledger always adds up to the balance', async () => {
 });
 
 test('games return about 97%', () => {
-  const inputs = { rocket: { target: 2 }, dice: { chance: 50 }, penalty: { corner: 'left' } };
+  const inputs = { dice: { chance: 50 }, penalty: { corner: 'left' } };
   for (const [name, input] of Object.entries(inputs)) {
     let back = 0;
     for (let i = 0; i < 100_000; i++) back += games[name](input, randomInt).multiplier;

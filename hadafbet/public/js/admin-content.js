@@ -8,7 +8,7 @@ const check = (name, value, label, on) => html`<label class="check"><input type=
 const form = (kind, title, body, button = 'حفظ', id = '') => html`<form class="panel" data-form="${kind}" data-id="${id}" novalidate><h2>${title}</h2>${body}<p class="form-error" role="alert"></p><button class="btn primary">${button}</button></form>`;
 
 const SECTION_NAMES = { daily: 'تراكمي اليوم', results: 'النتائج', games: 'الألعاب', favorites: 'المفضلة', referrals: 'الإحالة', promo: 'أكواد الهدايا', support: 'الدعم' };
-const GAME_NAMES = { rocket: 'الصاروخ', dice: 'النرد', penalty: 'ضربة جزاء' };
+const GAME_NAMES = { rocket: 'كراش', dice: 'النرد', penalty: 'ضربة جزاء' };
 
 export const panels = {
   content(d) {

@@ -103,3 +103,11 @@ test('every page is its own file and its links and assets exist', async (t) => {
   assert.equal(missing.status, 404);
   assert.match(await missing.text(), /<base href="\/">/);
 });
+
+test('the crash game is readable by all, playable when signed in, and its code is served', async (t) => {
+  const { base, post } = await serve(t);
+  assert.equal((await (await fetch(`${base}/api/crash`)).json()).phase, 'idle');
+  assert.equal((await post('crash/bet', { slot: 0, stake: 100 })).status, 401);
+  for (const path of ['js/shared/crash.js', 'js/errors.js']) assert.equal((await fetch(`${base}/${path}`)).status, 200);
+  assert.equal((await fetch(`${base}/js/shared/..%2f..%2fapp.js`)).status, 404);
+});
