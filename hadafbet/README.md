@@ -49,7 +49,9 @@ npm test
 
 ### 1. الواجهة: GitHub Pages
 
-الملف `.github/workflows/hadafbet-pages.yml` ينشر الواجهة تلقائيًا عند كل تعديل يصل إلى `master`.
+مرة واحدة فقط: افتح Settings ← Pages، واختر **GitHub Actions** في خانة Source.
+
+بعدها الملف `.github/workflows/hadafbet-pages.yml` ينشر الواجهة تلقائيًا عند كل تعديل يصل إلى `master`.
 
 ما دام المتغير `API_URL` غير موجود تعمل **نسخة عرض**: المحاكي يعمل داخل متصفح الزائر، ولا توجد حسابات ولا توقعات.
 
