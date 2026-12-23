@@ -1,24 +1,16 @@
+import { API } from './site-config.js';
+
 class Safe { constructor(value) { this.value = value; } }
 const escapeText = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const part = (v) => (v === null || v === undefined || v === false ? '' : v instanceof Safe ? v.value : Array.isArray(v) ? v.map(part).join('') : escapeText(v));
 
 /** Tagged template that escapes every interpolated value. */
 export const html = (strings, ...values) => new Safe(strings.reduce((out, s, i) => out + part(values[i - 1]) + s));
-/** Where the app is served from: "/" on its own server, "/repo/" on GitHub Pages. */
-export const BASE = new URL('..', import.meta.url).pathname;
-export const routeOf = (pathname) => (pathname.startsWith(BASE) ? `/${pathname.slice(BASE.length)}` : pathname);
-export const pathOf = (route) => BASE + route.slice(1);
-
-const API = document.querySelector('meta[name=api]').content.replace(/\/$/, '');
 export const DEMO = API === 'demo';
 export const REMOTE = Boolean(API) && !DEMO;
 const demo = DEMO ? await import('./demo.js') : null;
 
-/** Renders markup; routes like "/live" are prefixed with the base path. */
-export const mount = (el, content) => {
-  el.innerHTML = part(content);
-  if (BASE !== '/') for (const a of el.querySelectorAll('a[href^="/"]')) a.setAttribute('href', pathOf(a.getAttribute('href')));
-};
+export const mount = (el, content) => { el.innerHTML = part(content); };
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -53,7 +45,7 @@ export function groupBy(list, keyOf) {
 }
 
 export async function api(path, body) {
-  if (DEMO) return demo.api(path);
+  if (DEMO) return demo.api(path, body);
   const token = REMOTE ? store.read('hb_token', null) : null;
   const auth = token ? { Authorization: `Bearer ${token}` } : {};
   let response;
@@ -87,6 +79,19 @@ export function toast(message, kind = '') {
   el.textContent = message;
   $('#toasts').append(el);
   setTimeout(() => el.remove(), 4500);
+}
+
+/** Opens another page of the site and shows a message there. */
+export function visit(page, message) {
+  if (message) try { sessionStorage.setItem('hb_flash', message); } catch { /* storage unavailable */ }
+  location.href = page;
+}
+export function showFlash() {
+  try {
+    const message = sessionStorage.getItem('hb_flash');
+    sessionStorage.removeItem('hb_flash');
+    if (message) toast(message, 'good');
+  } catch { /* storage unavailable */ }
 }
 
 export const store = {

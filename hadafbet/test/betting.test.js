@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
-import { gradeSelection } from '../src/matches.js';
-import { games } from '../src/games.js';
+import { randomInt } from 'node:crypto';
+import { gradeSelection } from '../src/shared/bets.js';
+import { games } from '../src/shared/games.js';
 
 test('grades every market', () => {
   const g = (market, selection, h, a, line) => gradeSelection({ market, selection, line }, h, a);
@@ -87,7 +88,7 @@ test('games return about 97%', () => {
   const inputs = { rocket: { target: 2 }, dice: { chance: 50 }, penalty: { corner: 'left' } };
   for (const [name, input] of Object.entries(inputs)) {
     let back = 0;
-    for (let i = 0; i < 100_000; i++) back += games[name](input).multiplier;
+    for (let i = 0; i < 100_000; i++) back += games[name](input, randomInt).multiplier;
     assert.ok(Math.abs(back / 100_000 - 0.97) < 0.02, `${name}: ${back / 100_000}`);
   }
 });

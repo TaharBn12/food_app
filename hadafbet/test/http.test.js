@@ -64,7 +64,7 @@ test('invite link counts the visit and forwards the code', async (t) => {
   await post('register', account);
   const { id, referral_code: code } = db.get('SELECT id, referral_code FROM users');
   const response = await fetch(`${base}/r/${code}`, { redirect: 'manual' });
-  assert.equal(response.headers.get('location'), `/register?ref=${code}`);
+  assert.equal(response.headers.get('location'), `/register.html?ref=${code}`);
   assert.equal(app.referrals.dashboard(id).clicks, 1);
 });
 
@@ -88,4 +88,18 @@ test('an allowed site gets a token and a one-use stream ticket; others get neith
   await stream.body.cancel();
   await post('logout', {}, headers);
   assert.equal((await fetch(`${base}/api/me`, { headers })).status, 401);
+});
+
+test('every page is its own file and its links and assets exist', async (t) => {
+  const { base } = await serve(t);
+  for (const name of ['index', 'live', 'upcoming', 'results', 'sport', 'match', 'games', 'rocket', 'dice', 'penalty', 'login', 'register', 'bets', 'wallet', 'referrals']) {
+    const response = await fetch(`${base}/${name}.html`);
+    assert.equal(response.status, 200, name);
+    const page = await response.text();
+    assert.match(page, new RegExp(`js/pages/${name}\\.js`));
+    for (const [, path] of page.matchAll(/(?:href|src)="([^"#]+)"/g)) assert.equal((await fetch(`${base}/${path}`)).status, 200, `${name}: ${path}`);
+  }
+  const missing = await fetch(`${base}/no/such/page`);
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /<base href="\/">/);
 });

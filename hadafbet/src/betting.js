@@ -1,15 +1,6 @@
 import { AppError } from './errors.js';
-import { POINT, rules } from './config.js';
-import { gradeSelection } from './matches.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
-
-export function parseStake(value) {
-  const stake = Math.round(Number(value) * POINT);
-  if (!Number.isFinite(stake) || stake < rules.minStake) throw new AppError(`أقل مبلغ للتوقع ${rules.minStake / POINT} نقاط`);
-  if (stake > rules.maxStake) throw new AppError(`أعلى مبلغ للتوقع ${rules.maxStake / POINT} نقطة`);
-  return stake;
-}
+import { rules } from './config.js';
+import { combinedOdds, gradeSelection, parseStake, settlement } from './shared/bets.js';
 
 export function createBetting(db, wallet, referrals, matches, notify = () => {}) {
   function resolveSelections(input) {
@@ -59,7 +50,7 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
         throw new AppError('لا يمكن جمع اختيارين من المباراة نفسها في قسيمة مجمعة');
       }
       const betIds = (multi ? [selections] : selections.map((s) => [s])).map((group, i) => {
-        const odds = round2(group.reduce((total, s) => total * s.odds, 1));
+        const odds = combinedOdds(group);
         const { lastInsertRowid } = db.run(
           'INSERT INTO bets (user_id, request_id, stake, odds, created_at) VALUES (?,?,?,?,?)',
           userId, `${requestId}:${i}`, stake, odds, Date.now(),
@@ -80,13 +71,9 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
     const bet = db.get("SELECT * FROM bets WHERE id = ? AND status = 'open'", betId);
     if (!bet) return;
     const legs = db.all('SELECT odds, result FROM bet_selections WHERE bet_id = ?', betId);
-    const lost = legs.some((l) => l.result === 'lost');
-    if (!lost && legs.some((l) => l.result === 'open')) return;
-
-    const live = legs.filter((l) => l.result === 'won');
-    const status = lost ? 'lost' : live.length ? 'won' : 'void';
-    const odds = live.length === legs.length ? bet.odds : round2(live.reduce((t, l) => t * l.odds, 1));
-    const payout = status === 'lost' ? 0 : status === 'void' ? bet.stake : Math.min(rules.maxPayout, Math.floor(bet.stake * odds + 1e-6));
+    const outcome = settlement(bet, legs);
+    if (!outcome) return;
+    const { status, payout } = outcome;
 
     db.run('UPDATE bets SET status = ?, payout = ?, settled_at = ? WHERE id = ?', status, payout, Date.now(), betId);
     if (payout) wallet.move(bet.user_id, payout, status === 'void' ? 'bet_void' : 'bet_win', `bet:${betId}`);

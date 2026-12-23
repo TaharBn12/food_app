@@ -1,5 +1,6 @@
 import { $, api, html, points, store, toast } from './util.js';
 import { state } from './state.js';
+import { setBalance } from './shell.js';
 
 const art = {
   rocket: html`<svg viewBox="0 0 120 70" aria-hidden="true"><path d="M8 62C46 60 78 48 98 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M106 4 84 14l14 10z" fill="currentColor"/></svg>`,
@@ -11,11 +12,8 @@ const GAMES = {
   dice: { name: 'النرد', text: 'حدد نسبة فوزك بنفسك', go: 'ارمِ النرد' },
   penalty: { name: 'ضربة جزاء', text: 'سدد بعيدًا عن الحارس', go: 'سدد' },
 };
-const cards = () => html`<div class="games">${Object.entries(GAMES).map(([id, g]) => html`<a class="game-card ${id}" href="/games/${id}">
+export const gameCards = () => html`<div class="games">${Object.entries(GAMES).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
   <span class="game-art">${art[id]}</span><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;
-
-export const gamesStrip = () => html`<div class="section-head"><h2>الألعاب</h2><a href="/games">كل الألعاب</a></div>${cards()}`;
-export const gamesView = () => html`<h1>الألعاب</h1><p class="lead">النتيجة تُحسب في الخادم. متوسط العائد نحو 97% من النقاط الملعوبة.</p>${cards()}`;
 
 const CORNERS = { right: 'اليمين', center: 'الوسط', left: 'اليسار' };
 
@@ -28,19 +26,17 @@ const stages = {
     <i id="keeper" aria-hidden="true"></i></div></div>`,
 };
 
-export function gameView(id) {
-  if (!Object.hasOwn(GAMES, id)) return html`<h1>اللعبة غير موجودة</h1><a class="btn" href="/games">كل الألعاب</a>`;
+function gameView(id) {
   const g = GAMES[id];
-  return html`<a class="back" href="/games">→ كل الألعاب</a><h1>${g.name}</h1>
-    <form class="panel game" data-form="game" data-game="${id}">${stages[id]}
+  return html`<form class="panel game" data-form="game" data-game="${id}">${stages[id]}
       <p id="result" role="status">${g.text}</p>
       <label for="game-stake">المبلغ بالنقاط</label>
       <input id="game-stake" type="number" inputmode="decimal" min="10" step="any" value="${store.read('hb_game_stake', 100)}" required>
-      ${state.user ? html`<button class="btn primary wide">${g.go}</button>` : html`<a class="btn primary wide" href="/login">سجّل الدخول للعب</a>`}
+      ${state.user ? html`<button class="btn primary wide">${g.go}</button>` : html`<a class="btn primary wide" href="login.html?next=${id}.html">سجّل الدخول للعب</a>`}
       <p class="muted" id="win-line"></p></form>`;
 }
 
-export function updateGameForm() {
+function updateGameForm() {
   const form = $('[data-form=game]');
   if (!form) return;
   const stake = Number($('#game-stake').value) || 0;
@@ -94,7 +90,7 @@ const reveals = {
   },
 };
 
-export async function playGame(form, onBalance) {
+async function playGame(form) {
   const id = form.dataset.game;
   const stake = Number($('#game-stake').value);
   const input = inputs[id]();
@@ -109,9 +105,15 @@ export async function playGame(form, onBalance) {
       result.className = payout ? 'won' : 'lost';
       result.textContent = `${text}. ${payout ? `العائد ${points(payout)}` : `خسرت ${points(stake * 100)}`} نقطة`;
     }
-    onBalance(balance);
+    setBalance(balance);
   } catch (error) {
     result.textContent = GAMES[id].text;
     toast(error.message, 'bad');
   }
+}
+
+/** Options for shell.start() that turn a page into one game. */
+export function gamePage(id) {
+  document.querySelector('#view').addEventListener('input', updateGameForm);
+  return { parent: 'games', render: () => gameView(id), after: updateGameForm, submit: playGame };
 }

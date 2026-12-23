@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إنشاء حساب | هدف بت</title>
+  <meta name="description" content="أنشئ حسابًا مجانيًا.">
+  <meta name="theme-color" content="#c2185b">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/pages/register.js"></script>
+</head>
+<body>
+  <a class="skip" href="#view">تخطَّ إلى المحتوى</a>
+  <header id="header"></header>
+  <div id="notice"></div>
+  <div class="layout">
+    <nav id="sidebar" aria-label="الرياضات والبطولات"></nav>
+    <main id="view" tabindex="-1">
+      <section class="auth">
+        <h1>إنشاء حساب</h1>
+        <p class="lead">تبدأ بـ 10,000 نقطة افتراضية، و500 إضافية مع رمز دعوة.</p>
+        <form method="post" novalidate>
+          <div class="field">
+            <label for="f-username">اسم المستخدم</label>
+            <input id="f-username" name="username" autocomplete="username" maxlength="20" required dir="ltr" aria-describedby="e-username">
+            <small id="e-username">حروف لاتينية وأرقام، 3 على الأقل</small>
+          </div>
+          <div class="field">
+            <label for="f-email">البريد الإلكتروني</label>
+            <input id="f-email" name="email" type="email" autocomplete="email" required dir="ltr" aria-describedby="e-email">
+            <small id="e-email"></small>
+          </div>
+          <div class="field">
+            <label for="f-password">كلمة المرور</label>
+            <input id="f-password" name="password" type="password" autocomplete="new-password" minlength="8" required dir="ltr" aria-describedby="e-password">
+            <small id="e-password">8 أحرف على الأقل</small>
+          </div>
+          <div class="field">
+            <label for="f-referralCode">رمز الدعوة (اختياري)</label>
+            <input id="f-referralCode" name="referralCode" maxlength="12" autocomplete="off" dir="ltr" aria-describedby="e-referralCode">
+            <small id="e-referralCode"></small>
+          </div>
+          <div class="field">
+            <label class="check"><input type="checkbox" name="adult" id="f-adult" aria-describedby="e-adult"> عمري 18 سنة أو أكثر</label>
+            <small id="e-adult"></small>
+          </div>
+          <p class="form-error" role="alert"></p>
+          <button class="btn primary wide">إنشاء الحساب</button>
+        </form>
+        <p class="switch">لديك حساب؟ <a href="login.html">سجّل الدخول</a></p>
+      </section>
+    </main>
+    <aside id="slip" aria-label="قسيمة التوقع"></aside>
+  </div>
+  <nav id="tabbar" aria-label="التنقل السريع"></nav>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

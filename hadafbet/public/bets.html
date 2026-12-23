@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>توقعاتي | هدف بت</title>
+  <meta name="description" content="توقعاتك المفتوحة والمحسومة.">
+  <meta name="theme-color" content="#c2185b">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/pages/bets.js"></script>
+</head>
+<body>
+  <a class="skip" href="#view">تخطَّ إلى المحتوى</a>
+  <header id="header"></header>
+  <div id="notice"></div>
+  <div class="layout">
+    <nav id="sidebar" aria-label="الرياضات والبطولات"></nav>
+    <main id="view" tabindex="-1">
+      <h1>توقعاتي</h1>
+      <div id="content"><p class="empty">جارٍ التحميل…</p></div>
+    </main>
+    <aside id="slip" aria-label="قسيمة التوقع"></aside>
+  </div>
+  <nav id="tabbar" aria-label="التنقل السريع"></nav>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

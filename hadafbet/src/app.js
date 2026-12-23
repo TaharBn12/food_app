@@ -17,7 +17,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
 };
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'";
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'";
 const COOKIE = 'hb_session';
 
 function createLimiter() {
@@ -186,16 +186,17 @@ export function createApp(db) {
 
   async function serveStatic(req, res, path) {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new AppError('غير موجود', 405);
-    let file = join(PUBLIC, normalize(path));
+    let status = 200;
+    let file = join(PUBLIC, normalize(path === '/' ? '/index.html' : extname(path) ? path : `${path}.html`));
     if (!file.startsWith(PUBLIC.endsWith(sep) ? PUBLIC : PUBLIC + sep)) throw new AppError('غير موجود', 404);
-    const isFile = await stat(file).then((s) => s.isFile(), () => false);
-    if (!isFile) {
-      if (extname(path)) throw new AppError('غير موجود', 404);
-      file = join(PUBLIC, 'index.html'); // client-side route
+    if (!(await stat(file).then((s) => s.isFile(), () => false))) {
+      if (extname(path) && extname(path) !== '.html') throw new AppError('غير موجود', 404);
+      status = 404;
+      file = join(PUBLIC, '404.html');
     }
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
     const body = await readFile(file);
-    res.writeHead(200, {
+    res.writeHead(status, {
       'Content-Type': type,
       'Cache-Control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'no-cache',
       'Content-Security-Policy': CSP,
@@ -231,7 +232,7 @@ export function createApp(db) {
         const ip = clientIp(req);
         limit(`invite|${ip}`, 60, 60_000);
         const known = referrals.trackClick(invite[1], ip);
-        res.writeHead(302, { Location: known ? `/register?ref=${invite[1].toUpperCase()}` : '/register', 'Cache-Control': 'no-store' });
+        res.writeHead(302, { Location: known ? `/register.html?ref=${invite[1].toUpperCase()}` : '/register.html', 'Cache-Control': 'no-store' });
         return res.end();
       }
       await serveStatic(req, res, path);
