@@ -1,0 +1,13 @@
+import { api, visit } from '../util.js';
+import { params, start } from '../shell.js';
+
+// Only pages of this site, so a crafted link cannot send people elsewhere.
+const next = /^[a-z]+\.html(\?|$)/.test(params.get('next') ?? '') ? params.get('next') : 'index.html';
+
+start({
+  auth: 'guest',
+  async submit(form) {
+    await api('login', Object.fromEntries(new FormData(form)));
+    visit(next);
+  },
+});

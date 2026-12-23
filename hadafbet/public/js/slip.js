@@ -61,12 +61,13 @@ export function renderSlip() {
   const el = $('#slip');
   const close = html`<button class="icon-btn slip-close" data-action="slip-close" aria-label="إغلاق القسيمة">✕</button>`;
   if (!slip.items.length) {
-    mount(el, html`<div class="slip-head"><h2>القسيمة</h2>${close}</div>
-      <p class="empty">اضغط على سعر أي مباراة لتضيفه هنا.</p>`);
+    mount(el, html`<div class="slip-head"><h2>قسيمة التوقع</h2>${close}</div>
+      <p class="empty">اضغط على سعر أي مباراة لتضيفه هنا.</p>
+      ${!state.user && html`<div class="slip-join"><p>10,000 نقطة مجانية عند التسجيل</p><a class="btn primary wide" href="register.html">إنشاء حساب</a></div>`}`);
   } else {
     const several = slip.items.length > 1;
     mount(el, html`
-      <div class="slip-head"><h2>القسيمة <span class="count">${slip.items.length}</span></h2>
+      <div class="slip-head"><h2>قسيمة التوقع <span class="count">${slip.items.length}</span></h2>
         <button class="link" data-action="slip-clear">مسح الكل</button>${close}</div>
       ${several && html`<div class="segmented" role="group" aria-label="نوع القسيمة">
         <button data-action="slip-mode" data-mode="multi" aria-pressed="${slip.mode === 'multi'}">مجمعة</button>

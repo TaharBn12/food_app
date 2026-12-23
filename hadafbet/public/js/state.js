@@ -3,8 +3,6 @@ export const state = {
   matches: new Map(),
   provider: { simulated: false },
   rules: {},
-  sport: null, // sidebar filters
-  league: null,
 };
 
 export const SPORTS = { football: 'كرة القدم', basketball: 'كرة السلة', handball: 'كرة اليد', other: 'رياضات أخرى' };
@@ -27,6 +25,7 @@ export function selectionName(market, selection, line, match) {
   }[market]?.[selection] ?? selection;
 }
 
-const passes = (m) => (!state.sport || m.sport === state.sport) && (!state.league || m.league === state.league);
-export const byStatus = (status, { filter = true } = {}) =>
-  [...state.matches.values()].filter((m) => m.status === status && (!filter || passes(m))).sort((a, b) => a.startsAt - b.startsAt);
+/** Matches with a status, soonest first, optionally of one sport or league. */
+export const byStatus = (status, { sport, league } = {}) => [...state.matches.values()]
+  .filter((m) => m.status === status && (!sport || m.sport === sport) && (!league || m.league === league))
+  .sort((a, b) => a.startsAt - b.startsAt);

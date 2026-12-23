@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تسجيل الدخول | هدف بت</title>
+  <meta name="description" content="ادخل إلى حسابك.">
+  <meta name="theme-color" content="#c2185b">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/pages/login.js"></script>
+</head>
+<body>
+  <a class="skip" href="#view">تخطَّ إلى المحتوى</a>
+  <header id="header"></header>
+  <div id="notice"></div>
+  <div class="layout">
+    <nav id="sidebar" aria-label="الرياضات والبطولات"></nav>
+    <main id="view" tabindex="-1">
+      <section class="auth">
+        <h1>تسجيل الدخول</h1>
+        <form method="post" novalidate>
+          <div class="field">
+            <label for="f-identity">اسم المستخدم أو البريد</label>
+            <input id="f-identity" name="identity" autocomplete="username" required dir="ltr" aria-describedby="e-identity">
+            <small id="e-identity"></small>
+          </div>
+          <div class="field">
+            <label for="f-password">كلمة المرور</label>
+            <input id="f-password" name="password" type="password" autocomplete="current-password" required dir="ltr" aria-describedby="e-password">
+            <small id="e-password"></small>
+          </div>
+          <p class="form-error" role="alert"></p>
+          <button class="btn primary wide">دخول</button>
+        </form>
+        <p class="switch">ليس لديك حساب؟ <a href="register.html">أنشئ حسابًا</a></p>
+      </section>
+    </main>
+    <aside id="slip" aria-label="قسيمة التوقع"></aside>
+  </div>
+  <nav id="tabbar" aria-label="التنقل السريع"></nav>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -3,26 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>هدف بت</title>
-  <meta name="description" content="توقعات رياضية بنقاط افتراضية: مباريات مباشرة، نتائج، وأسعار متغيرة.">
-  <!-- Filled by scripts/build-pages.js: empty = same server, "demo" = no server, or the server URL. -->
-  <meta name="api" content="">
-  <meta name="theme-color" content="#0c3a2d">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/js/app.js"></script>
+  <title>الرئيسية | هدف بت</title>
+  <meta name="description" content="توقعات رياضية بنقاط افتراضية: مباريات اليوم، مباشر، وأسعار متغيرة.">
+  <meta name="theme-color" content="#c2185b">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/pages/index.js"></script>
 </head>
 <body>
   <a class="skip" href="#view">تخطَّ إلى المحتوى</a>
   <header id="header"></header>
   <div id="notice"></div>
   <div class="layout">
-    <aside id="sidebar" aria-label="الرياضات والبطولات"></aside>
-    <main id="view" tabindex="-1"><p class="empty">جارٍ التحميل…</p></main>
-    <aside id="slip" aria-label="القسيمة"></aside>
+    <nav id="sidebar" aria-label="الرياضات والبطولات"></nav>
+    <main id="view" tabindex="-1">
+      <h1 class="sr-only">مباريات اليوم والمباريات المباشرة</h1>
+      <div id="content"><p class="empty">جارٍ التحميل…</p></div>
+    </main>
+    <aside id="slip" aria-label="قسيمة التوقع"></aside>
   </div>
-  <nav id="tabbar" aria-label="التنقل"></nav>
+  <nav id="tabbar" aria-label="التنقل السريع"></nav>
   <div id="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>
