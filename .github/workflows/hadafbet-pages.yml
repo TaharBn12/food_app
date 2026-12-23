@@ -33,11 +33,24 @@ jobs:
       - run: npm test
       - id: pages
         uses: actions/configure-pages@v5
+      # Connects the site to the server only if it runs the version with real matches.
+      # An unreachable server fails the job, which leaves the published site as it is.
+      - id: server
+        env:
+          # A repository variable with this name overrides the address.
+          SERVER: ${{ vars.API_URL || 'https://hadafbet-api.onrender.com' }}
+        run: |
+          curl -fsS --max-time 100 --retry 4 --retry-all-errors -o /tmp/state.json "$SERVER/api/state"
+          if jq -e '.provider.simulated == true' /tmp/state.json > /dev/null; then
+            echo "::warning::$SERVER runs the old version with simulated matches. The site was built without it."
+          else
+            jq -e '.provider.name' /tmp/state.json
+            echo "url=$SERVER" >> "$GITHUB_OUTPUT"
+          fi
       - run: npm run build:pages
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          # The server's address. A repository variable with this name overrides it.
-          API_URL: ${{ vars.API_URL || 'https://hadafbet-api.onrender.com' }}
+          API_URL: ${{ steps.server.outputs.url }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: hadafbet/dist
