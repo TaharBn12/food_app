@@ -1,9 +1,8 @@
 /** The live crash game. The page is drawn once and then only updated, so inputs keep what is typed. */
 import { $, $$, api, html, mount, points, store, toast } from '../util.js';
 import { state } from '../state.js';
-import { prefs } from '../prefs.js';
 import { setBalance, start } from '../shell.js';
-import { CRASH, crashPoint, multiplierAt, sha256 } from '../shared/crash.js';
+import { CRASH, crashPoint, multiplierAt, sha256, timeFor } from '../shared/crash.js';
 
 const SLOTS = [...Array(CRASH.slots).keys()];
 const saved = store.read('hb_crash', []);
@@ -13,28 +12,38 @@ const remember = () => store.write('hb_crash', panels.map(({ stake, auto, useAut
 let round = null; // last state from the server
 let receivedAt = 0;
 let frame = 0;
+let second = false; // the second bet is opened on demand
 const x = (n) => `${n.toFixed(2)}×`;
 const level = (n) => (n >= 10 ? 'high' : n >= 2 ? 'mid' : '');
 const elapsed = () => (round.elapsed ?? 0) + performance.now() - receivedAt;
 
-const SHIP = html`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 2.5c-5 0-9 2.2-11.7 6.1L5.6 9 3 13l4.2.6 3.2 3.2L11 21l4-2.6.4-4.2c3.9-2.7 6.1-6.7 6.1-11.7zM15.5 10a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6zM6 15.5c-2 .5-3 2.5-3.2 5.7 3.2-.2 5.2-1.2 5.7-3.2z"/></svg>`;
+const PLANE = html`<svg viewBox="0 0 64 40" aria-hidden="true"><path fill="#ff7fb0" d="M13 20 3 4h9l14 15zM30 18l-7-12h7l15 12z"/>
+  <path fill="#fff" d="M4 23c0-4 5-5 12-5l34-1c8 0 13 3 13 6s-6 5-13 5H18C9 28 4 26 4 23z"/><path fill="#ff7fb0" d="M27 24 13 39h10l22-14z"/>
+  <path fill="#5a1450" d="M50 20h6c2 1 3 2 4 3H50z"/><circle cx="26" cy="22" r="1.8" fill="#5a1450"/><circle cx="33" cy="22" r="1.8" fill="#5a1450"/><circle cx="40" cy="22" r="1.8" fill="#5a1450"/></svg>`;
 
-const panelView = (p, i) => html`<form class="panel crash-bet" data-slot="${i}" novalidate>
-  <div class="row"><button type="button" class="btn" data-action="step" data-by="-10" aria-label="إنقاص">−</button>
-    <input type="number" inputmode="decimal" name="stake" min="10" step="any" value="${p.stake}" aria-label="المبلغ ${i + 1}">
-    <button type="button" class="btn" data-action="step" data-by="10" aria-label="زيادة">+</button></div>
-  <button class="crash-go"></button>
-  <div class="row quick">${prefs.stakes.map((n) => html`<button type="button" class="btn" data-action="quick" data-value="${n}">${n}</button>`)}</div>
-  <div class="row options"><label><input type="checkbox" name="repeatNow" ${p.repeatNow && html`checked`}> كل جولة</label>
-    <label><input type="checkbox" name="useAuto" ${p.useAuto && html`checked`}> سحب عند</label>
-    <input type="number" inputmode="decimal" name="auto" min="1.01" max="${CRASH.cap}" step="0.01" value="${p.auto}" aria-label="مضاعف السحب التلقائي ${i + 1}"></div></form>`;
+// Sparks of the explosion: direction, distance and colour.
+const SPARKS = Array.from({ length: 18 }, (_, i) => [i * 20 + (i % 3) * 6, 40 + (i % 4) * 16, ['#ffd25a', '#ff8a3d', '#ff4d6d', '#fff'][i % 4]]);
+
+const betForm = (p, i) => html`<form class="crash-bet" data-slot="${i}" novalidate>
+  <label class="check"><input type="checkbox" name="useAuto" ${p.useAuto && html`checked`}> اسحب نقاطك تلقائيًا عند المضاعف</label>
+  <input type="number" inputmode="decimal" name="auto" min="1.01" max="${CRASH.cap}" step="0.01" value="${p.auto}" aria-label="مضاعف السحب التلقائي">
+  <label for="stake-${i}">المبلغ بالنقاط</label>
+  <input id="stake-${i}" type="number" inputmode="decimal" name="stake" min="10" step="any" value="${p.stake}">
+  <label class="check"><input type="checkbox" name="repeatNow" ${p.repeatNow && html`checked`}> العب تلقائيًا كل جولة</label>
+  <button class="btn primary wide crash-go"></button>
+  <p class="muted win-line"></p></form>`;
 
 const view = () => (state.site.disabledGames.includes('rocket') ? html`<p class="empty box">هذه اللعبة متوقفة مؤقتًا.</p>` : html`<div class="crash">
-  <div class="crash-past" aria-label="الجولات السابقة"></div>
-  <div class="crash-stage"><svg class="curve" viewBox="0 0 400 230" preserveAspectRatio="none" aria-hidden="true"><path class="crash-area"/><path class="crash-line"/></svg>
-    <span class="crash-ship">${SHIP}</span>
-    <div class="crash-mid"><output>1.00×</output><p role="status">جارٍ الاتصال…</p><div class="crash-wait"><i></i></div></div></div>
-  ${state.user ? panels.map(panelView) : html`<a class="btn primary wide" href="login.html?next=rocket.html">سجّل الدخول للعب</a>`}
+  <section class="panel game">
+    <div class="stage crash-stage"><svg class="curve" viewBox="0 0 400 180" preserveAspectRatio="none" aria-hidden="true"><path class="crash-line"/></svg>
+      <span class="crash-plane">${PLANE}</span>
+      <span class="crash-boom" aria-hidden="true">${SPARKS.map(([angle, far, color]) => html`<i style="--a:${angle}deg;--d:${far}px;--c:${color}"></i>`)}</span>
+      <div class="crash-mid"><output>1.00×</output><p role="status">جارٍ الاتصال…</p><div class="crash-wait"><i></i></div></div></div>
+    <div class="crash-past" aria-label="الجولات السابقة"></div>
+    ${state.user ? betForm(panels[0], 0) : html`<a class="btn primary wide" href="login.html?next=rocket.html">سجّل الدخول للعب</a>`}
+  </section>
+  ${state.user && html`<section class="panel game" id="second" ${!second && html`hidden`}><h2>التوقع الثاني</h2>${betForm(panels[1], 1)}</section>
+    <button class="btn wide" data-action="second" ${second && html`hidden`}>+ أضف توقعًا ثانيًا</button>`}
   <section class="panel crash-players"></section>
   <section class="panel"><h2>عدالة الجولة</h2><p class="muted">تظهر بصمة كل جولة قبل أن يلعب أحد، وتُكشف بذرتها بعد الانفجار. اضغط على مضاعف سابق للتحقق منه.</p><p class="crash-fair"></p></section></div>`);
 
@@ -63,33 +72,49 @@ function paintButtons() {
       queue: 'العب في الجولة التالية',
       unqueue: 'في انتظار الجولة التالية (إلغاء)',
     }[mode];
+    const at = p.useAuto ? p.auto : 0;
+    $('.win-line', form).textContent = at ? `العائد عند الفوز: ${points(Math.floor(p.stake * at * 100 + 1e-6))} نقطة` : 'اسحب يدويًا قبل الانفجار';
   }
+}
+
+/** Draws the curve up to `t` ms after take-off and puts the plane on its head. */
+function fly(stage, t) {
+  const time = Math.max(t, 8000);
+  const top = Math.max(multiplierAt(t), 2);
+  const at = (s) => [(s / time) * 350, 172 - ((Math.exp(CRASH.growth * s) - 1) / (top - 1)) * 130];
+  const line = Array.from({ length: 31 }, (_, i) => at((t * i) / 30).map((v) => v.toFixed(1)).join(' ')).join(' L ');
+  $('.crash-line', stage).setAttribute('d', `M ${line}`);
+  const [px, py] = at(t);
+  const [bx, by] = at(Math.max(0, t - 300));
+  // The nose follows the slope as it looks on screen, not in the stretched drawing.
+  const angle = t ? Math.atan2((py - by) * (stage.clientHeight / 180), (px - bx) * (stage.clientWidth / 400)) : 0;
+  const place = { left: `${px / 4}%`, top: `${py / 1.8}%` };
+  Object.assign($('.crash-plane', stage).style, place, { transform: `rotate(${angle}rad)` });
+  Object.assign($('.crash-boom', stage).style, place);
 }
 
 function draw() {
   const stage = $('.crash-stage');
   if (!stage || !round) return;
   const big = $('output', stage), note = $('p', stage);
-  stage.className = `crash-stage ${round.phase}`;
+  const exploding = stage.classList.contains('boom') && round.phase === 'crashed';
+  // Only a crash seen happening explodes, not one already over when the page opened.
+  const explode = stage.classList.contains('flying') && round.phase === 'crashed';
+  stage.className = `stage crash-stage ${round.phase}${explode || exploding ? ' boom' : ''}`;
   if (round.phase === 'betting') {
     const left = Math.max(0, round.startsIn - (performance.now() - receivedAt));
-    note.textContent = `ضع توقعك، الانطلاق بعد ${Math.ceil(left / 1000)}`;
-    $('.crash-wait i').style.width = `${(left / CRASH.betting) * 100}%`;
+    note.textContent = `ضع توقعك، الإقلاع بعد ${Math.ceil(left / 1000)}`;
+    $('.crash-wait i', stage).style.width = `${(left / CRASH.betting) * 100}%`;
+    fly(stage, 0);
   } else if (round.phase === 'crashed') {
     big.textContent = x(round.crash);
-    note.textContent = 'انفجر!';
+    note.textContent = 'انفجرت الطائرة!';
+    fly(stage, timeFor(round.crash));
   } else if (round.phase === 'flying') {
     const t = elapsed();
-    const m = multiplierAt(t);
-    big.textContent = x(m);
+    big.textContent = x(multiplierAt(t));
     note.textContent = '';
-    const time = Math.max(t, 8000), top = Math.max(m, 2);
-    const at = (s) => [(s / time) * 360, 225 - ((Math.exp(CRASH.growth * s) - 1) / (top - 1)) * 185];
-    const line = Array.from({ length: 31 }, (_, i) => at((t * i) / 30).map((v) => v.toFixed(1)).join(' ')).join(' L ');
-    const [px, py] = at(t);
-    $('.crash-line', stage).setAttribute('d', `M ${line}`);
-    $('.crash-area', stage).setAttribute('d', `M ${line} L ${px.toFixed(1)} 230 L 0 230 Z`);
-    Object.assign($('.crash-ship', stage).style, { left: `${px / 4}%`, top: `${(py / 230) * 100}%` });
+    fly(stage, t);
     paintButtons();
   }
 }
@@ -125,7 +150,17 @@ function update(next) {
   if (!frame) animate();
 }
 
-const mine = (list) => panels.forEach((p, i) => { p.bet = list.find((b) => b.slot === i) ?? null; });
+const mine = (list) => {
+  panels.forEach((p, i) => { p.bet = list.find((b) => b.slot === i) ?? null; });
+  if (panels[1].bet) showSecond();
+};
+function showSecond() {
+  second = true;
+  const box = $('#second');
+  if (!box) return;
+  box.hidden = false;
+  $('[data-action=second]').hidden = true;
+}
 
 async function call(i, action, body) {
   const p = panels[i];
@@ -148,14 +183,6 @@ async function call(i, action, body) {
 const place = (i) => call(i, 'bet', { stake: panels[i].stake, auto: panels[i].useAuto ? panels[i].auto : null });
 
 const slot = (el) => Number(el.closest('[data-slot]').dataset.slot);
-function setStake(el, value) {
-  const i = slot(el);
-  panels[i].stake = Math.min(50_000, Math.max(10, value));
-  $(`.crash-bet[data-slot="${i}"] [name=stake]`).value = panels[i].stake;
-  remember();
-  paintButtons();
-}
-
 document.querySelector('#view').addEventListener('input', (event) => {
   const el = event.target;
   if (!el.closest('[data-slot]')) return;
@@ -198,8 +225,7 @@ start({
     paintButtons();
   },
   actions: {
-    step: (el) => setStake(el, panels[slot(el)].stake + Number(el.dataset.by)),
-    quick: (el) => setStake(el, Number(el.dataset.value)),
+    second: () => { showSecond(); paintButtons(); },
     async verify(el) {
       const past = round.history.find((r) => r.round === Number(el.dataset.round));
       if (!past) return;

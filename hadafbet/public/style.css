@@ -591,32 +591,43 @@ details { margin-bottom: 12px; }
 
 /* crash game */
 .crash { max-width: 620px; display: grid; gap: 10px; }
-.crash-past { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; direction: ltr; min-height: 26px; }
-.crash-past button { flex: none; border: 0; border-radius: 13px; padding: 2px 10px; background: var(--card); font-weight: 700; font-size: 13px; color: #2f7fd6; }
+.crash .game { margin: 0; }
+.crash [hidden] { display: none; }
+.crash-past { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; direction: ltr; }
+.crash-past:empty { display: none; }
+.crash-past button { flex: none; border: 0; border-radius: 13px; padding: 2px 10px; background: var(--soft); font-weight: 700; font-size: 13px; color: #2f7fd6; }
 .crash-past button.mid { color: #8a4fd0; } .crash-past button.high { color: #d0357f; }
-.crash-stage { position: relative; height: 200px; border-radius: 18px; overflow: hidden; background: radial-gradient(circle at 0 100%, #3b1220, #101218 70%); color: #fff; direction: ltr; }
-.crash-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.crash-area { fill: #e5483b40; }
-.crash-line { fill: none; stroke: #ff5a48; stroke-width: 4; vector-effect: non-scaling-stroke; }
-.crash-ship { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; color: #fff; filter: drop-shadow(0 0 8px #ff5a48); }
-.crash-ship svg { position: static; }
-.crash-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
-.crash-mid output { font-size: 58px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.crash-stage { direction: ltr; }
+.crash-stage svg.curve { position: absolute; inset: 0; width: 100%; height: 100%; }
+.crash-line { fill: none; stroke: #ff7fb0; stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.crash-plane { position: absolute; z-index: 1; width: 58px; height: 36px; margin: -23px 0 0 -40px; transform-origin: 40px 23px; filter: drop-shadow(0 0 6px #ff7fb0aa); }
+.crash-plane svg { width: 100%; height: 100%; }
+.crash-mid { position: relative; z-index: 2; display: grid; justify-items: center; gap: 6px; margin-bottom: 44px; text-align: center; }
+.stage .crash-mid output { font-size: 46px; line-height: 1.2; font-variant-numeric: tabular-nums; text-shadow: 0 2px 10px #000a; }
 .crash-mid p { direction: rtl; font-weight: 600; }
-.crash-stage.crashed output, .crash-stage.crashed p { color: #ff5a48; }
-.crash-stage.crashed .crash-ship, .crash-stage.betting .crash-ship, .crash-stage.crashed svg.curve, .crash-stage.betting svg.curve, .crash-stage.betting output, .crash-stage:not(.betting) .crash-wait { display: none; }
+.crash-stage.betting output, .crash-stage.betting .curve, .crash-stage:not(.betting) .crash-wait, .crash-stage.crashed .crash-plane { display: none; }
+.crash-stage.crashed output, .crash-stage.crashed p { color: #ff6b81; }
+.crash-stage.crashed .crash-line { opacity: .45; }
 .crash-wait { width: 180px; height: 6px; border-radius: 3px; background: #ffffff2e; overflow: hidden; }
-.crash-wait i { display: block; height: 100%; background: #ff5a48; }
-.crash-bet { display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 6px; margin: 0; padding: 10px; }
-.crash-bet .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
-.crash-bet input[type=number] { flex: 1; min-width: 0; width: 0; min-height: 34px; padding-block: 2px; text-align: center; font-weight: 700; }
-.crash-bet .btn { flex: none; min-width: 34px; min-height: 34px; padding-block: 0; }
-.crash-bet .quick .btn { flex: 1; min-width: 0; font-size: 13px; }
-.crash-bet label { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 13px; }
-.crash-bet .options { grid-column: 1 / -1; }
-.crash-go { grid-column: 2; grid-row: 1 / 3; min-height: 74px; padding: 4px 8px; border: 0; border-radius: 16px; background: #1f9d55; color: #fff; font-size: 16px; font-weight: 700; }
-.crash-go[data-mode=cancel], .crash-go[data-mode=unqueue] { background: #d33f3f; }
-.crash-go[data-mode=cash] { background: #eab02c; color: #241a00; }
+.crash-wait i { display: block; height: 100%; background: #ff7fb0; }
+.crash-boom { position: absolute; z-index: 3; display: none; pointer-events: none; }
+.crash-boom::before, .crash-boom::after { content: ''; position: absolute; width: 90px; height: 90px; margin: -45px; border-radius: 50%; }
+.crash-boom::before { background: radial-gradient(circle, #fff 0 12%, #ffd25a 28%, #ff5a3d 52%, transparent 70%); animation: blast .8s ease-out forwards; }
+.crash-boom::after { border: 3px solid #ffd25a; animation: ring .7s ease-out forwards; }
+.crash-boom i { position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 50%; background: var(--c); animation: spark .9s ease-out forwards; }
+.crash-stage.boom .crash-boom { display: block; }
+.crash-stage.boom { animation: shake .45s; }
+.crash-stage.boom::after { content: ''; position: absolute; inset: 0; z-index: 1; background: #ff4d3d; opacity: 0; pointer-events: none; animation: flash .5s ease-out; }
+@keyframes blast { from { transform: scale(.2); opacity: 1; } 60% { opacity: .95; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes ring { from { transform: scale(.2); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+@keyframes spark { from { transform: rotate(var(--a)) translateX(0) scale(1.3); opacity: 1; } to { transform: rotate(var(--a)) translateX(var(--d)) scale(.2); opacity: 0; } }
+@keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(6px, -3px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
+@keyframes flash { from { opacity: .7; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .crash-stage.boom, .crash-stage.boom::after, .crash-boom { animation: none; display: none !important; } }
+.crash-bet { display: grid; gap: 8px; margin: 0; }
+.crash-bet .check { display: flex; align-items: center; gap: 8px; }
+.crash-go[data-mode=cancel], .crash-go[data-mode=unqueue], .crash-go[data-mode=cancel]:hover, .crash-go[data-mode=unqueue]:hover { background: #d33f3f; color: #fff; }
+.crash-go[data-mode=cash], .crash-go[data-mode=cash]:hover { background: #1f9d55; color: #fff; }
 .crash-go[data-mode=done] { background: var(--soft); color: var(--muted); }
 .crash-players td, .crash-players th { font-variant-numeric: tabular-nums; }
 .crash-players tr.out { background: #1f9d5522; }
