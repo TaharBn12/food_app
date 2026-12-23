@@ -3,7 +3,7 @@ import { state } from './state.js';
 import { setBalance } from './shell.js';
 
 const GAMES = {
-  rocket: { name: 'الصاروخ', text: 'اختر المضاعف قبل أن ينفجر', go: 'أطلق' },
+  rocket: { name: 'كراش', text: 'اسحب قبل أن ينفجر' },
   dice: { name: 'النرد', text: 'حدد نسبة فوزك بنفسك', go: 'ارمِ النرد' },
   penalty: { name: 'ضربة جزاء', text: 'سدد بعيدًا عن الحارس', go: 'سدد' },
 };
@@ -13,8 +13,6 @@ export const gameCards = () => html`<div class="games">${Object.entries(GAMES).f
 const CORNERS = { right: 'اليمين', center: 'الوسط', left: 'اليسار' };
 
 const stages = {
-  rocket: html`<div class="stage rocket"><svg viewBox="0 0 400 180" preserveAspectRatio="none" aria-hidden="true"><path id="trail" d="M0 180"/></svg><output id="big">1.00×</output></div>
-    <label for="target">اسحب نقاطك عند المضاعف</label><input id="target" type="number" inputmode="decimal" min="1.1" max="100" step="0.01" value="2.00" required>`,
   dice: html`<div class="stage dice"><output id="big">–</output><div class="dice-track" dir="ltr"><i id="zone"></i><b id="pin" hidden></b></div></div>
     <label for="chance">نسبة الفوز: <b id="chance-text"></b></label><input id="chance" type="range" min="5" max="90" value="50">`,
   penalty: html`<div class="stage penalty"><div class="net">${Object.entries(CORNERS).map(([id, name]) => html`<label><input type="radio" name="corner" value="${id}" ${id === 'right' && html`checked`}><span>${name}</span></label>`)}
@@ -43,37 +41,14 @@ function updateGameForm() {
     $('#chance-text').textContent = `${chance}%`;
     $('#zone').style.width = `${chance}%`;
   }
-  if (form.dataset.game === 'rocket') multiplier = Number($('#target').value) || 0;
   $('#win-line').textContent = `العائد عند الفوز: ${points(Math.floor(stake * multiplier * 100 + 1e-6))} نقطة`;
 }
 
-function flyRocket(end) {
-  const big = $('#big'), trail = $('#trail');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = still ? 0 : Math.min(3500, 600 + Math.log(end) * 1300);
-  return new Promise((done) => {
-    const start = performance.now();
-    const frame = (now) => {
-      const f = duration ? Math.min(1, Math.max(0, now - start) / duration) : 1;
-      big.textContent = `${Math.exp(Math.log(end) * f).toFixed(2)}×`;
-      trail.setAttribute('d', `M0 178 Q ${200 * f} 178 ${380 * f} ${178 - 160 * f * f}`);
-      if (f < 1 && big.isConnected) requestAnimationFrame(frame);
-      else done();
-    };
-    frame(start);
-  });
-}
-
 const inputs = {
-  rocket: () => ({ target: $('#target').value }),
   dice: () => ({ chance: Number($('#chance').value) }),
   penalty: () => ({ corner: $('[name=corner]:checked').value }),
 };
 const reveals = {
-  async rocket({ crash, target }, won) {
-    await flyRocket(Math.min(crash, target));
-    return won ? `سحبت عند ×${target.toFixed(2)}، وانفجر عند ×${crash.toFixed(2)}` : `انفجر الصاروخ عند ×${crash.toFixed(2)}`;
-  },
   dice({ roll, chance }) {
     $('#big').textContent = roll;
     $('#pin').hidden = false;

@@ -115,7 +115,7 @@ async function connect(resumed = false) {
   // Tickets work once, so the browser's own reconnect would come back anonymous.
   if (REMOTE) stream.addEventListener('error', () => { stream.close(); retry(); });
   stream.addEventListener('open', () => {
-    if (opened) loadState().then(() => { rebuild(); refreshSlip(); }, () => {}); // reconnected: catch up
+    if (opened) loadState().then(() => { rebuild(); refreshSlip(); if (page.events) reload(); }, () => {}); // reconnected: catch up
     opened = true;
   });
   stream.addEventListener('matches', (event) => {
@@ -125,6 +125,7 @@ async function connect(resumed = false) {
     if (moved) rebuild();
     page.onMatches?.(changed);
   });
+  for (const [name, handle] of Object.entries(page.events ?? {})) stream.addEventListener(name, (event) => handle(JSON.parse(event.data)));
   stream.addEventListener('site', (event) => {
     state.site = { ...SITE_DEFAULTS, ...JSON.parse(event.data) };
     renderChrome();
@@ -230,6 +231,7 @@ $('#view').addEventListener('submit', async (event) => {
  *   after    runs after each draw; submit(form) handles the page's forms
  *   favs     redraw when a star is pressed
  *   live     redraw when matches start, end or appear; onMatches(changed) sees every update
+ *   events   extra live events the page listens to, by name
  *   settles  reload when one of the user's bets is settled
  */
 export async function start(options = {}) {

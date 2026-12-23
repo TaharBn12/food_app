@@ -16,8 +16,11 @@ import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
 import { createDetails } from './shared/details.js';
 import { createSite } from './site.js';
+import { createCrashGame } from './crash.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
+// Rules the browser runs too live in src/ and are served under js/.
+const SRC = fileURLToPath(new URL('./', import.meta.url));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2',
@@ -59,6 +62,10 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     for (const c of clients) if (c.userId === userId) send(c, 'settled', data);
   });
   const games = createGames(db, wallet, referrals);
+  const crash = createCrashGame(db, wallet, referrals, {
+    emit: (state) => broadcast('crash', state),
+    notify: (userId, data) => { for (const c of clients) if (c.userId === userId) send(c, 'crash-you', data); },
+  });
   const limit = createLimiter();
   const app = { matches, provider: null };
 
@@ -250,6 +257,12 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }],
     ['GET', /^\/api\/wallet$/, true, async ({ user }) => ({ transactions: await wallet.history(user.id) })],
     ['POST', /^\/api\/wallet\/refill$/, true, async ({ user }) => ({ balance: await wallet.refill(user.id) })],
+    ['GET', /^\/api\/crash$/, false, ({ user }) => ({ ...crash.state(), mine: user ? crash.mine(user.id) : [] })],
+    ['POST', /^\/api\/crash\/(bet|cancel|cashout)$/, true, ({ user, body, param }) => {
+      limit(`crash|${user.id}`, 120, 60_000);
+      if (param === 'bet' && site.get().disabledGames.includes('rocket')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
+      return crash[param === 'cashout' ? 'cashOut' : param](user, body);
+    }],
     ['POST', /^\/api\/games\/(\w+)$/, true, ({ user, body, param }) => {
       limit(`game|${user.id}`, 60, 60_000);
       if (site.get().disabledGames.includes(param)) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
@@ -293,6 +306,8 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     let status = 200;
     let file = join(PUBLIC, normalize(path === '/' ? '/index.html' : extname(path) ? path : `${path}.html`));
     if (!file.startsWith(PUBLIC.endsWith(sep) ? PUBLIC : PUBLIC + sep)) throw new AppError('غير موجود', 404);
+    const shared = /^\/js\/(errors\.js|shared\/[\w-]+\.js)$/.exec(path);
+    if (shared) file = join(SRC, shared[1]);
     if (!(await stat(file).then((s) => s.isFile(), () => false))) {
       if (extname(path) && extname(path) !== '.html') throw new AppError('غير موجود', 404);
       status = 404;
@@ -349,5 +364,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, mail, betting, games });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, mail, betting, games, crash });
 }

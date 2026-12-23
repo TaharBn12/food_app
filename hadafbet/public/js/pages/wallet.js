@@ -4,7 +4,7 @@ import { reload, setBalance, start } from '../shell.js';
 
 const TX = {
   welcome: 'رصيد الترحيب', invitee_bonus: 'مكافأة رمز الدعوة', refill: 'تعبئة مجانية', bet: 'توقع', bet_win: 'ربح توقع', bet_void: 'إرجاع توقع',
-  game: 'لعبة', game_win: 'ربح لعبة', referral_claim: 'تحويل أرباح الإحالة', promo: 'هدية برمز',
+  game: 'لعبة', game_win: 'ربح لعبة', game_void: 'إرجاع لعبة', referral_claim: 'تحويل أرباح الإحالة', promo: 'هدية برمز',
 };
 
 const view = ({ transactions }, user) => html`<section class="panel wallet-top"><div><span class="muted">الرصيد</span><strong class="big">${points(user.balance)}</strong><span class="muted">نقطة افتراضية بلا قيمة مالية</span></div>

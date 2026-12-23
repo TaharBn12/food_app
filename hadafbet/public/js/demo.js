@@ -6,6 +6,7 @@
  */
 import { AppError } from './errors.js';
 import { combinedOdds, gradeSelection, parseStake, settlement } from './shared/bets.js';
+import { createCrash } from './shared/crash.js';
 import { createDetails } from './shared/details.js';
 import { createEspn } from './shared/espn.js';
 import { games } from './shared/games.js';
@@ -173,6 +174,45 @@ function referrals(db) {
   };
 }
 
+/* ---------- crash game: this tab runs its own rounds ---------- */
+function refundCrash() {
+  if (!load().crashBets?.length) return;
+  update((db) => {
+    for (const bet of db.crashBets) move(db, db.users.find((u) => u.id === bet.userId), bet.stake, 'game_void');
+    db.crashBets = [];
+  });
+}
+/** Removes an open bet and pays `amount` to its owner, once. */
+const closeCrash = (bet, amount, type) => update((db) => {
+  const index = (db.crashBets ??= []).findIndex((b) => b.id === bet.id);
+  if (index < 0) throw new AppError('أُغلق هذا التوقع', 409);
+  db.crashBets.splice(index, 1);
+  const user = db.users.find((u) => u.id === bet.userId);
+  if (amount) move(db, user, amount, type);
+  return user.balance;
+});
+let crashGame;
+function crash() {
+  if (crashGame) return crashGame;
+  refundCrash(); // the round of a closed page
+  crashGame = createCrash({
+    bank: {
+      open: ({ userId, stake }) => update((db) => {
+        const user = db.users.find((u) => u.id === userId);
+        move(db, user, -stake, 'game');
+        const id = db.nextId++;
+        (db.crashBets ??= []).push({ id, userId, stake });
+        return { id, balance: user.balance };
+      }),
+      cancel: (bet) => closeCrash(bet, bet.stake, 'game_void'),
+      close: (bet, payout) => closeCrash(bet, payout, 'game_win'),
+    },
+    emit: (state) => deliver('crash', state),
+    notify: (userId, data) => { if (userId === load().session) deliver('crash-you', data); },
+  });
+  return crashGame;
+}
+
 /* ---------- matches ---------- */
 const rows = new Map();
 let history = {};
@@ -295,6 +335,12 @@ async function handle(path, body) {
   if (path === 'bets') return post ? placeBet(body) : { bets: load().bets.filter((b) => b.user === need(load()).id) };
   if (path === 'wallet') return { transactions: load().transactions.filter((t) => t.user === need(load()).id).slice(0, 50) };
   if (path === 'wallet/refill') return refill();
+  if (path === 'crash') {
+    const game = crash();
+    if (game.state().phase === 'idle') await game.start();
+    return { ...game.state(), mine: me(load()) ? game.mine(me(load()).id) : [] };
+  }
+  if (head === 'crash') return crash()[tail === 'cashout' ? 'cashOut' : tail](need(load()), body);
   if (head === 'games') return playGame(tail, body);
   if (path === 'referrals') return referrals(load());
   throw new AppError('هذه الميزة تُفتح عند تشغيل الخادم', 503);
