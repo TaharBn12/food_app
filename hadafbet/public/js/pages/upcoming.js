@@ -1,5 +1,21 @@
-import { byStatus } from '../state.js';
-import { byDay, listOr } from '../matches.js';
-import { start } from '../shell.js';
+import { $, dayKey, dayName, html } from '../util.js';
+import { byStatus, leagueName } from '../state.js';
+import { byLeague, listOr } from '../matches.js';
+import { draw, start } from '../shell.js';
 
-start({ live: true, render: () => listOr(byStatus('upcoming'), byDay, 'لا توجد مباريات قادمة حاليًا.') });
+let day = null; // null = the first day that has matches
+$('#search').addEventListener('input', draw);
+
+start({
+  live: true,
+  render() {
+    const words = $('#search').value.trim().toLowerCase();
+    const all = byStatus('upcoming').filter((m) => !words || `${m.home} ${m.away} ${m.league} ${leagueName(m.league)}`.toLowerCase().includes(words));
+    const days = [...new Map(all.map((m) => [dayKey(m.startsAt), m.startsAt]))];
+    const shown = days.some(([key]) => key === day) ? day : days[0]?.[0];
+    return html`${days.length > 0 && html`<div class="days" role="group" aria-label="اليوم">${days.map(([key, at]) => html`<button data-action="day" data-day="${key}" aria-pressed="${key === shown}">${dayName(at)}
+        <b>${all.filter((m) => dayKey(m.startsAt) === key).length}</b></button>`)}</div>`}
+      ${listOr(all.filter((m) => dayKey(m.startsAt) === shown), byLeague, words ? 'لا توجد مباراة بهذا الاسم.' : 'لا توجد مباريات قادمة حاليًا.')}`;
+  },
+  actions: { day: (el) => { day = el.dataset.day; draw(); $(`[data-day="${day}"]`)?.focus(); } },
+});

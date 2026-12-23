@@ -3,26 +3,21 @@ services:
     name: hadafbet-api
     runtime: node
     region: frankfurt
-    # The free plan erases local files, including the SQLite database, whenever
-    # the service sleeps, restarts or redeploys. Use it for trials only.
+    # The free plan sleeps after 15 idle minutes; matches and bets catch up on waking.
     plan: free
     rootDir: hadafbet
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Asked for once when the Blueprint is created: Supabase, Connect, "Session pooler" (port 5432).
+      - key: DATABASE_URL
+        sync: false
       - key: COOKIE_SECURE
         value: "1"
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
       - key: ALLOWED_ORIGINS
         value: https://taharbn12.github.io
-      # On a paid plan, keep the data by uncommenting this and the disk below.
-      # - key: DB_PATH
-      #   value: /var/data/hadafbet.db
-    # disk:
-    #   name: data
-    #   mountPath: /var/data
-    #   sizeGB: 1

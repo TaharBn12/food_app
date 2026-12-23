@@ -21,10 +21,10 @@ async function checkPassword(password, stored) {
 const decoy = hashPassword(randomBytes(16).toString('hex'));
 
 export function createAuth(db, wallet, referrals) {
-  function openSession(userId) {
+  async function openSession(userId) {
     const token = randomBytes(32).toString('base64url');
-    db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
-    db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', sha(token), userId, Date.now() + SESSION_MS);
+    await db.run('DELETE FROM sessions WHERE expires_at < $1', Date.now());
+    await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)', sha(token), userId, Date.now() + SESSION_MS);
     return { token, maxAge: SESSION_MS / 1000 };
   }
 
@@ -39,20 +39,19 @@ export function createAuth(db, wallet, referrals) {
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('email', 'اكتب بريدًا إلكترونيًا صحيحًا');
     if (password.length < 8 || password.length > 128) fail('password', 'كلمة المرور 8 أحرف على الأقل');
     if (body.adult !== true) fail('adult', 'يجب أن يكون عمرك 18 سنة أو أكثر');
-    const referrer = code ? referrals.byCode(code) : null;
+    const referrer = code ? await referrals.byCode(code) : null;
     if (code && !referrer) fail('referralCode', 'رمز الدعوة غير موجود. صحّحه أو اترك الخانة فارغة');
 
     const hash = await hashPassword(password);
-    const userId = db.tx(() => {
-      if (db.get('SELECT 1 FROM users WHERE username = ?', username)) fail('username', 'اسم المستخدم محجوز');
-      if (db.get('SELECT 1 FROM users WHERE email = ?', email)) fail('email', 'هذا البريد مسجل من قبل');
-      const { lastInsertRowid } = db.run(
-        'INSERT INTO users (username, email, password, referral_code, signup_ip, created_at) VALUES (?,?,?,?,?,?)',
-        username, email, hash, referrals.newCode(), sha(ip), Date.now(),
+    const userId = await db.tx(async () => {
+      if (await db.get('SELECT 1 FROM users WHERE lower(username) = lower($1)', username)) fail('username', 'اسم المستخدم محجوز');
+      if (await db.get('SELECT 1 FROM users WHERE lower(email) = lower($1)', email)) fail('email', 'هذا البريد مسجل من قبل');
+      const { id } = await db.get(
+        'INSERT INTO users (username, email, password, referral_code, signup_ip, created_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+        username, email, hash, await referrals.newCode(), sha(ip), Date.now(),
       );
-      const id = Number(lastInsertRowid);
-      wallet.move(id, rules.welcomeBonus, 'welcome');
-      if (referrer) referrals.attach(id, referrer.id, sha(ip));
+      await wallet.move(id, rules.welcomeBonus, 'welcome');
+      if (referrer) await referrals.attach(id, referrer.id, sha(ip));
       return id;
     });
     return openSession(userId);
@@ -60,22 +59,22 @@ export function createAuth(db, wallet, referrals) {
 
   async function login(body) {
     const identity = String(body.identity ?? '').trim();
-    const user = db.get('SELECT id, password FROM users WHERE username = ?1 OR email = ?1', identity);
+    const user = await db.get('SELECT id, password FROM users WHERE lower(username) = lower($1) OR lower(email) = lower($1)', identity);
     const ok = await checkPassword(String(body.password ?? '').slice(0, 128), user?.password ?? (await decoy));
     if (!user || !ok) throw new AppError('اسم المستخدم أو كلمة المرور غير صحيحة', 401);
     return openSession(user.id);
   }
 
-  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.referral_code AS referralCode';
-  const userById = (id) => db.get(`SELECT ${PUBLIC_FIELDS} FROM users u WHERE u.id = ?`, id);
+  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.referral_code AS "referralCode"';
+  const userById = (id) => db.get(`SELECT ${PUBLIC_FIELDS} FROM users u WHERE u.id = $1`, id);
   const userFor = (token) =>
     token
       ? db.get(
           `SELECT ${PUBLIC_FIELDS} FROM sessions s JOIN users u ON u.id = s.user_id
-           WHERE s.token_hash = ? AND s.expires_at > ?`, sha(token), Date.now())
+           WHERE s.token_hash = $1 AND s.expires_at > $2`, sha(token), Date.now())
       : undefined;
 
-  const logout = (token) => token && db.run('DELETE FROM sessions WHERE token_hash = ?', sha(token));
+  const logout = (token) => token && db.run('DELETE FROM sessions WHERE token_hash = $1', sha(token));
 
   return { register, login, logout, userFor, userById };
 }

@@ -4,7 +4,7 @@ import { setup } from './helpers.js';
 import { config } from '../src/config.js';
 
 async function serve(t) {
-  const s = setup();
+  const s = await setup();
   await new Promise((r) => s.app.server.listen(0, r));
   t.after(() => { s.app.closeStreams(); s.app.server.close(); s.app.server.closeAllConnections(); });
   const base = `http://localhost:${s.app.server.address().port}`;
@@ -62,10 +62,10 @@ test('login attempts are limited', async (t) => {
 test('invite link counts the visit and forwards the code', async (t) => {
   const { base, post, app, db } = await serve(t);
   await post('register', account);
-  const { id, referral_code: code } = db.get('SELECT id, referral_code FROM users');
+  const { id, referral_code: code } = await db.get('SELECT id, referral_code FROM users');
   const response = await fetch(`${base}/r/${code}`, { redirect: 'manual' });
   assert.equal(response.headers.get('location'), `/register.html?ref=${code}`);
-  assert.equal(app.referrals.dashboard(id).clicks, 1);
+  assert.equal((await app.referrals.dashboard(id)).clicks, 1);
 });
 
 test('an allowed site gets a token and a one-use stream ticket; others get neither', async (t) => {

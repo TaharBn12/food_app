@@ -1,17 +1,18 @@
 /**
- * Stands in for the server on a static host. Matches are simulated and accounts
- * are kept in this browser only. Uses the server's own betting and game rules.
+ * Stands in for the server on a static host. Matches, scores and prices are read
+ * from the same real source; accounts are kept in this browser only. Uses the
+ * server's own betting and game rules.
  * The imports below are copied next to this file by scripts/build-pages.js.
  */
-import { createSimulator } from './simulator.js';
 import { AppError } from './errors.js';
 import { combinedOdds, gradeSelection, parseStake, settlement } from './shared/bets.js';
+import { createEspn } from './shared/espn.js';
 import { games } from './shared/games.js';
 import { referralRules, rules } from './shared/rules.js';
 
-const FEED = 'hb_demo_feed';
+const FEED = 'hb_feed';
 const ACCOUNTS = 'hb_demo_accounts';
-const STALE = 6 * 3_600_000;
+const HOUR = 3_600_000;
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ } };
@@ -82,7 +83,7 @@ async function login({ identity = '', password = '' }) {
   const name = identity.trim().toLowerCase();
   const user = load().users.find((u) => u.username.toLowerCase() === name || u.email.toLowerCase() === name);
   if (!user || (await hash(password, user.salt)) !== user.secret) {
-    throw new AppError('البيانات غير صحيحة. في النسخة التجريبية يعمل الحساب في المتصفح الذي أنشأته فيه فقط', 401);
+    throw new AppError('البيانات غير صحيحة. قبل تشغيل الخادم يعمل الحساب في المتصفح الذي أنشأته فيه فقط', 401);
   }
   update((db) => { db.session = user.id; });
   return { user: publicUser(user) };
@@ -101,7 +102,7 @@ function placeBet({ stake: amount, mode, selections = [], acceptChanges, request
       if (!odds) throw new AppError(m ? `التوقع مغلق حاليًا على ${m.home} - ${m.away}` : 'إحدى المباريات لم تعد متاحة', 409);
       if (!acceptChanges && (odds !== s.odds || (group.line ?? null) !== (s.line ?? null))) throw new AppError('تغيرت الأسعار. راجع القسيمة ثم أكّد مرة أخرى', 409);
       return {
-        match_id: m.id, market: s.market, selection: s.selection, odds, result: 'open', home: m.home, away: m.away, sport: m.sport,
+        match_id: m.id, market: s.market, selection: s.selection, odds, result: 'open', home: m.home, away: m.away, home_logo: m.homeLogo, away_logo: m.awayLogo, sport: m.sport,
         home_score: null, away_score: null, line: s.market === 'h2h' ? ('draw' in group ? 3 : 2) : (group.line ?? null),
       };
     });
@@ -117,12 +118,12 @@ function placeBet({ stake: amount, mode, selections = [], acceptChanges, request
 
 /** Grades open selections on ended matches; those whose match is gone are refunded. */
 function settle() {
-  const ended = (s) => s.result === 'open' && (!rows.has(s.match_id) || rows.get(s.match_id).status === 'finished');
+  const ended = (s) => s.result === 'open' && (!rows.has(s.match_id) || over(rows.get(s.match_id)));
   if (!load().bets.some((b) => b.status === 'open' && b.selections.some(ended))) return;
   const news = update((db) => db.bets.filter((b) => b.status === 'open' && b.selections.some(ended)).flatMap((bet) => {
     for (const s of bet.selections.filter(ended)) {
       const m = rows.get(s.match_id);
-      s.result = m ? gradeSelection(s, m.homeScore, m.awayScore) : 'void';
+      s.result = m?.status === 'finished' ? gradeSelection(s, m.homeScore, m.awayScore) : 'void';
       if (m) Object.assign(s, { home_score: m.homeScore, away_score: m.awayScore });
     }
     const outcome = settlement(bet, bet.selections);
@@ -176,8 +177,13 @@ let history = {};
 const listeners = new Map();
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('hb_demo') : null;
 
-const isOpen = (m, now = Date.now()) => m.status === 'live' || (m.status === 'upcoming' && m.startsAt > now);
-const serialize = ({ meta, oddsAt, ...m }) => ({ ...structuredClone(m), open: isOpen(m) });
+const over = (m) => m.status === 'finished' || m.status === 'cancelled';
+/** Same rule as the server: prices not confirmed for an hour are not on sale. */
+const isOpen = (m, now = Date.now()) => m.status === 'upcoming' && m.startsAt > now && now - m.seenAt <= HOUR;
+const serialize = (row) => {
+  const { seenAt, finishedAt, oddsAt, ...m } = structuredClone(row);
+  return { ...m, open: isOpen(row) };
+};
 
 function deliver(type, data) {
   if (type === 'settled' && data.user !== load().session) return;
@@ -188,36 +194,45 @@ function emit(type, data) {
   channel?.postMessage({ type, data });
 }
 
+let lastFull = 0;
+let firstData;
+const gotData = new Promise((resolve) => { firstData = resolve; });
+
 const feed = {
-  active: () => [...rows.values()].filter((m) => m.status !== 'finished').map((m) => ({ ...m, meta: JSON.stringify(m.meta) })),
-  serialize,
-  upsert(_, list, now) {
+  active: () => [...rows.values()].filter((m) => !over(m)),
+  upsert(_, list, now = Date.now()) {
+    const changed = [];
     for (const m of list) {
-      const row = structuredClone(m);
-      if (row.status === 'finished') row.finishedAt ??= now;
+      const before = rows.get(m.id);
+      if (before && over(before)) continue;
+      const row = { ...m, seenAt: now, ...(over(m) && { finishedAt: now }) };
       rows.set(row.id, row);
+      if (!before || JSON.stringify(serialize(before)) !== JSON.stringify(serialize(row))) changed.push(row.id);
       const h2h = row.markets.h2h;
       if (!h2h) continue;
       const point = [now, h2h.home ?? null, h2h.draw ?? null, h2h.away ?? null];
       const log = (history[row.id] ??= []);
       if (String(log.at(-1)?.slice(1)) !== String(point.slice(1))) log.push(point);
-      if (log.length > 60) log.shift();
+      if (log.length > 40) log.shift();
     }
-    const done = [...rows.values()].filter((m) => m.status === 'finished').sort((a, b) => b.finishedAt - a.finishedAt);
     settle(); // before old results are dropped
-    for (const m of done.slice(60)) rows.delete(m.id);
+    const done = [...rows.values()].filter(over).sort((a, b) => b.startsAt - a.startsAt);
+    for (const m of done.slice(150)) rows.delete(m.id);
     history = Object.fromEntries(Object.entries(history).filter(([id]) => rows.has(id)));
-    write(FEED, { at: now, rows: [...rows.values()], history });
-    emit('matches', list.filter((m) => rows.has(m.id)).map((m) => serialize(rows.get(m.id))));
+    save();
+    if (changed.length) emit('matches', changed.filter((id) => rows.has(id)).map((id) => serialize(rows.get(id))));
+    if (rows.size) firstData();
   },
 };
+const save = () => write(FEED, { lastFull, rows: [...rows.values()], history });
 
 function restore() {
   const saved = read(FEED);
-  if (!saved || Date.now() - saved.at > STALE) return;
+  if (!saved) return;
   rows.clear();
   for (const m of saved.rows) rows.set(m.id, m);
   history = saved.history;
+  lastFull = saved.lastFull ?? 0;
 }
 
 let leading = false;
@@ -225,24 +240,27 @@ function lead() {
   if (leading) return new Promise(() => {});
   leading = true;
   restore();
-  createSimulator({ secondsPerMinute: 4, store: feed }).start();
+  createEspn({ store: feed, daysAhead: 4, lastFull, onFull: (at) => { lastFull = at; save(); } }).start().then(firstData);
   return new Promise(() => {}); // hold the lock until the page closes
 }
 channel?.addEventListener('message', ({ data: { type, data } }) => {
   if (leading) return;
-  if (type === 'matches') for (const m of data) rows.set(m.id, m);
+  if (type === 'matches') {
+    for (const m of data) rows.set(m.id, { ...m, seenAt: Date.now() });
+    firstData();
+  }
   deliver(type, data);
 });
 
-// One tab runs the matches and the others follow it; when it closes, the next takes over.
+// One tab reads the source and the others follow it; when it closes, the next takes over.
+try { localStorage.removeItem('hb_demo_feed'); } catch { /* storage unavailable */ } // matches of the old simulator
 restore();
-if (navigator.locks && rows.size) navigator.locks.request('hb_demo', lead);
-else if (navigator.locks) {
-  await new Promise((ready) => {
-    navigator.locks.request('hb_demo', () => { const held = lead(); ready(); return held; });
-    setTimeout(() => { lead(); ready(); }, 2000); // storage is blocked and another tab leads
-  });
-} else lead();
+if (navigator.locks) navigator.locks.request('hb_demo', lead);
+else lead();
+if (!rows.size) {
+  setTimeout(() => { if (!rows.size) lead(); }, 5000); // storage is blocked and another tab leads
+  await Promise.race([gotData, new Promise((done) => setTimeout(done, 15_000))]);
+}
 
 /* ---------- the server's API ---------- */
 export const stream = { addEventListener: (type, fn) => listeners.set(type, fn), close: () => listeners.clear() };
@@ -252,7 +270,7 @@ const historyOf = (id) => ((leading ? history : read(FEED)?.history)?.[id] ?? []
 async function handle(path, body) {
   const [head, tail] = path.split('/');
   const post = body !== undefined;
-  if (path === 'state') return { user: publicUser(me(load())), matches: [...rows.values()].map(serialize), provider: { simulated: true }, rules };
+  if (path === 'state') return { user: publicUser(me(load())), matches: [...rows.values()].filter((m) => m.status !== 'cancelled').map(serialize), provider: { name: 'espn' }, rules };
   if (path === 'me') return { user: publicUser(need(load())) };
   if (head === 'matches') {
     if (!rows.has(tail)) throw new AppError('المباراة غير موجودة', 404);

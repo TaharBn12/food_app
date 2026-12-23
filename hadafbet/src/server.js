@@ -3,12 +3,18 @@ import { openDb } from './db.js';
 import { createApp } from './app.js';
 import { createProvider } from './providers/index.js';
 
-const db = openDb(config.dbPath);
+if (process.env.RENDER && !process.env.DATABASE_URL) throw new Error('Set DATABASE_URL: files on this host are erased on every restart.');
+const db = await openDb(config.database);
 const app = createApp(db);
 app.provider = createProvider(app.matches);
-app.matches.retireOthers(app.provider.name);
-app.matches.prune();
-setInterval(() => app.matches.prune(), 3_600_000).unref();
+await app.matches.load();
+await app.matches.retireOthers(app.provider.name);
+async function tidy() {
+  await app.betting.sweep();
+  await app.matches.prune();
+}
+await tidy();
+setInterval(() => tidy().catch((error) => console.error('cleanup failed:', error.message)), 3_600_000).unref();
 
 app.server.listen(config.port, '0.0.0.0', () => {
   console.log(`HadafBet on http://localhost:${config.port} (provider: ${app.provider.name})`);
@@ -18,7 +24,7 @@ app.server.listen(config.port, '0.0.0.0', () => {
 function shutdown() {
   app.provider.stop();
   app.closeStreams();
-  app.server.close(() => { db.close(); process.exit(0); });
+  app.server.close(async () => { await db.close(); process.exit(0); });
   setTimeout(() => process.exit(1), 5000).unref();
 }
 process.on('SIGINT', shutdown);

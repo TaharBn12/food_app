@@ -19,10 +19,11 @@ export function gradeSelection({ market, selection, line }, home, away) {
     if (actual === 'draw' && line === 2) return 'void'; // two-way market: no draw on offer
     return win(actual === selection);
   }
-  if (market === 'dc') {
-    return win({ '1X': home >= away, 12: home !== away, X2: away >= home }[selection]);
+  if (market === 'spread') { // line is the home team's handicap
+    const margin = home + line - away;
+    if (margin === 0) return 'void';
+    return win(margin > 0 === (selection === 'home'));
   }
-  if (market === 'btts') return win((home > 0 && away > 0) === (selection === 'yes'));
   if (market === 'totals') {
     if (home + away === line) return 'void';
     return win(home + away > line === (selection === 'over'));

@@ -29,13 +29,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - run: npm test
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm run build:pages
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          # Repository variable; while unset the site runs as a demo without a server.
+          # Repository variable; while unset accounts live in each visitor's browser.
           API_URL: ${{ vars.API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:

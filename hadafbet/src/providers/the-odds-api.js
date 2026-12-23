@@ -114,7 +114,6 @@ export function createOddsApi({ key, sports, region, pollSeconds, store, fetchIm
     for (const sport of sports) {
       const slug = encodeURIComponent(sport);
       const mine = () => store.active('the-odds-api')
-        .map((row) => ({ ...store.serialize(row), oddsAt: row.odds_at, meta: JSON.parse(row.meta) }))
         .filter((m) => m.meta.sportKey === sport);
       // Scores cost credits, so ask only when a match is awaiting a result.
       const needScores = !seen.has(sport) || mine().some((m) => m.startsAt <= Date.now());
@@ -127,7 +126,7 @@ export function createOddsApi({ key, sports, region, pollSeconds, store, fetchIm
       }
       if (scores.status === 'fulfilled') seen.add(sport);
       const now = Date.now();
-      store.upsert('the-odds-api', mergeFeed({ odds: odds.value ?? null, scores: scores.value ?? null, known: mine() }, now), now);
+      await store.upsert('the-odds-api', mergeFeed({ odds: odds.value ?? null, scores: scores.value ?? null, known: mine() }, now), now);
     }
   }
 
@@ -138,7 +137,6 @@ export function createOddsApi({ key, sports, region, pollSeconds, store, fetchIm
 
   return {
     name: 'the-odds-api',
-    simulated: false,
     start: loop,
     stop() { stopped = true; clearTimeout(timer); },
     poll,
