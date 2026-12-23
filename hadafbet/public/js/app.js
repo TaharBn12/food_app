@@ -1,4 +1,4 @@
-import { $, api, groupBy, html, mount, points, toast } from './util.js';
+import { $, BASE, DEMO, REMOTE, api, groupBy, html, mount, openStream, pathOf, points, routeOf, toast } from './util.js';
 import { SPORTS, byStatus, state } from './state.js';
 import { closeSlip, initSlip, refreshSlip, renderSlip, slipActions, toggle } from './slip.js';
 import { applyMatches, extendChart, homeView, liveView, loadMatch, matchView, resultsView, upcomingView } from './matches.js';
@@ -28,17 +28,18 @@ let current = { route: {}, data: null, param: null };
 let navigation = 0;
 let afterLogin = null;
 
-const link = ([href, name]) => html`<a href="${href}" ${location.pathname === href && html`aria-current="page"`}>${name}</a>`;
+const link = ([href, name]) => html`<a href="${href}" ${routeOf(location.pathname) === href && html`aria-current="page"`}>${name}</a>`;
 
 function renderChrome() {
   mount($('#header'), html`<div class="bar">
-    <a class="logo" href="/"><img src="/favicon.svg" alt="" width="30" height="30">هدف بت</a>
+    <a class="logo" href="/"><img src="${BASE}favicon.svg" alt="" width="30" height="30">هدف بت</a>
     <nav aria-label="الرئيسي">${NAV.map(link)}</nav>
     <div class="account">${state.user ? html`<a class="balance" href="/wallet" title="المحفظة"><span id="balance">${points(state.user.balance)}</span> نقطة</a>
         <a class="wide-only" href="/bets">توقعاتي</a><button class="link" data-action="logout">خروج</button>`
-      : html`<a class="btn ghost" href="/login">دخول</a><a class="btn accent" href="/register">حساب جديد</a>`}</div></div>`);
-  mount($('#notice'), html`<p>${state.provider.simulated
-    ? 'وضع تجريبي: المباريات والنتائج والأسعار محاكاة، ووقت اللعب مُسرَّع. النقاط بلا قيمة مالية.'
+      : !DEMO && html`<a class="btn ghost" href="/login">دخول</a><a class="btn accent" href="/register">حساب جديد</a>`}</div></div>`);
+  mount($('#notice'), html`<p>${DEMO
+    ? 'نسخة عرض: المباريات والنتائج والأسعار محاكاة ووقتها مُسرَّع. الحسابات والتوقعات تُفتح عند تشغيل الخادم.'
+    : state.provider.simulated ? 'وضع تجريبي: المباريات والنتائج والأسعار محاكاة، ووقت اللعب مُسرَّع. النقاط بلا قيمة مالية.'
     : 'النقاط افتراضية بلا قيمة مالية.'}</p>`);
   mount($('#tabbar'), html`${[['/', 'الرئيسية'], ['/live', 'مباشر']].map(link)}
     <button data-action="slip-open">القسيمة<span class="slip-count"></span></button>
@@ -65,11 +66,17 @@ function draw() {
 async function navigate({ quiet = false } = {}) {
   const ticket = ++navigation;
   const url = new URL(location.href);
-  if (url.searchParams.has('ref')) rememberInvite(url.searchParams.get('ref'));
-  const { route, match } = ROUTES.map(([pattern, r]) => ({ route: r, match: pattern.exec(url.pathname) })).find((r) => r.match)
+  const path = routeOf(url.pathname);
+  const ref = url.searchParams.get('ref');
+  if (ref) rememberInvite(ref);
+  if (ref && path === '/') { // invite link of a static host; the server's /r/CODE counts its own visits
+    api('invite', { code: ref }).catch(() => {});
+    return go('/register', true);
+  }
+  const { route, match } = ROUTES.map(([pattern, r]) => ({ route: r, match: pattern.exec(path) })).find((r) => r.match)
     ?? { route: { title: 'غير موجودة', render: () => html`<h1>الصفحة غير موجودة</h1><p><a href="/">العودة إلى الرئيسية</a></p>` } };
 
-  if (route.auth && !state.user) { afterLogin = url.pathname; return go('/login', true); }
+  if (route.auth && !state.user) { afterLogin = path; return go('/login', true); }
   if (route.guest && state.user) return go('/', true);
   document.title = `${route.title} | هدف بت`;
   if (!quiet) {
@@ -88,14 +95,14 @@ async function navigate({ quiet = false } = {}) {
     current = { route, data, param: match?.[1] };
   } catch (error) {
     if (ticket !== navigation) return;
-    if (error.status === 401) { state.user = null; afterLogin = url.pathname; return go('/login', true); }
+    if (error.status === 401) { state.user = null; afterLogin = path; return go('/login', true); }
     current = { route: { render: () => html`<h1>${error.message}</h1><p><button class="btn" data-action="reload">إعادة المحاولة</button></p>` } };
   }
   draw();
 }
 
 function go(path, replace = false) {
-  history[replace ? 'replaceState' : 'pushState'](null, '', path);
+  history[replace ? 'replaceState' : 'pushState'](null, '', pathOf(path));
   return navigate();
 }
 
@@ -125,10 +132,24 @@ function rebuild() {
   if (focused) $(`.odd[data-match="${focused.match}"][data-market="${focused.market}"][data-sel="${focused.sel}"]`)?.focus({ preventScroll: true });
 }
 
-function connect() {
+let connection = 0;
+async function connect(resumed = false) {
+  const ticket = ++connection;
   stream?.close();
-  stream = new EventSource('/api/stream');
-  let opened = false;
+  stream = null;
+  const retry = () => setTimeout(() => { if (ticket === connection) connect(true); }, 3000);
+  let next;
+  try {
+    next = await openStream(Boolean(state.user));
+  } catch (error) {
+    if (error.status === 401) state.user = null;
+    return retry();
+  }
+  if (ticket !== connection) return next.close();
+  stream = next;
+  let opened = resumed;
+  // Tickets work once, so the browser's own reconnect would come back anonymous.
+  if (REMOTE) stream.addEventListener('error', () => { next.close(); retry(); });
   stream.addEventListener('open', () => {
     if (opened) loadState().then(() => { rebuild(); refreshSlip(); }, () => {}); // reconnected: catch up
     opened = true;
@@ -221,7 +242,7 @@ document.addEventListener('click', async (event) => {
   const a = event.target.closest('a[href^="/"]');
   if (a && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
     event.preventDefault();
-    go(a.getAttribute('href'));
+    go(routeOf(a.pathname));
   } else if (event.target === document.body) closeSlip();
 });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSlip(); });
@@ -245,11 +266,29 @@ view.addEventListener('submit', async (event) => {
 addEventListener('popstate', () => navigate());
 
 /* ---------- start ---------- */
+/** A free server sleeps when idle and needs about a minute to wake up. */
+async function firstLoad() {
+  const note = setTimeout(() => mount(view, html`<p class="empty">الخادم يستيقظ. قد يستغرق ذلك دقيقة…</p>`), 4000);
+  const deadline = Date.now() + (REMOTE ? 90_000 : 0);
+  try {
+    for (;;) {
+      try {
+        return await loadState();
+      } catch (error) {
+        if (Date.now() > deadline || (error.status && error.status < 500)) throw error;
+        await new Promise((done) => setTimeout(done, 4000));
+      }
+    }
+  } finally {
+    clearTimeout(note);
+  }
+}
+
 try {
-  await loadState();
+  await firstLoad();
   initSlip({
     onPlaced: (user) => { setBalance(user.balance); if (current.route.settles) navigate({ quiet: true }); },
-    onLoginNeeded: () => { afterLogin = location.pathname; go('/login'); },
+    onLoginNeeded: () => { afterLogin = routeOf(location.pathname); go('/login'); },
   });
   renderSidebar();
   await navigate();

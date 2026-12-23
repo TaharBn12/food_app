@@ -4,7 +4,21 @@ const part = (v) => (v === null || v === undefined || v === false ? '' : v insta
 
 /** Tagged template that escapes every interpolated value. */
 export const html = (strings, ...values) => new Safe(strings.reduce((out, s, i) => out + part(values[i - 1]) + s));
-export const mount = (el, content) => { el.innerHTML = part(content); };
+/** Where the app is served from: "/" on its own server, "/repo/" on GitHub Pages. */
+export const BASE = new URL('..', import.meta.url).pathname;
+export const routeOf = (pathname) => (pathname.startsWith(BASE) ? `/${pathname.slice(BASE.length)}` : pathname);
+export const pathOf = (route) => BASE + route.slice(1);
+
+const API = document.querySelector('meta[name=api]').content.replace(/\/$/, '');
+export const DEMO = API === 'demo';
+export const REMOTE = Boolean(API) && !DEMO;
+const demo = DEMO ? await import('./demo.js') : null;
+
+/** Renders markup; routes like "/live" are prefixed with the base path. */
+export const mount = (el, content) => {
+  el.innerHTML = part(content);
+  if (BASE !== '/') for (const a of el.querySelectorAll('a[href^="/"]')) a.setAttribute('href', pathOf(a.getAttribute('href')));
+};
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -39,19 +53,32 @@ export function groupBy(list, keyOf) {
 }
 
 export async function api(path, body) {
+  if (DEMO) return demo.api(path);
+  const token = REMOTE ? store.read('hb_token', null) : null;
+  const auth = token ? { Authorization: `Bearer ${token}` } : {};
   let response;
   try {
-    response = await fetch(`/api/${path}`, body === undefined ? {} : {
+    response = await fetch(`${API}/api/${path}`, body === undefined ? { headers: auth } : {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'hadafbet' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'hadafbet', ...auth },
       body: JSON.stringify(body),
     });
   } catch {
     throw Object.assign(new Error('تعذر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة'), { status: 0 });
   }
   const data = await response.json().catch(() => ({}));
+  if (REMOTE && data.token) store.write('hb_token', data.token);
+  if (REMOTE && (path === 'logout' || (response.status === 401 && path !== 'login'))) store.write('hb_token', null);
   if (!response.ok) throw Object.assign(new Error(data.error || 'حدث خطأ. أعد المحاولة'), { status: response.status, data });
   return data;
+}
+
+/** Opens the live feed. Resolves to an object with addEventListener and close. */
+export async function openStream(signedIn) {
+  if (DEMO) return demo.stream;
+  let query = '';
+  if (REMOTE && signedIn) query = `?ticket=${(await api('stream-ticket', {})).ticket}`;
+  return new EventSource(`${API}/api/stream${query}`);
 }
 
 export function toast(message, kind = '') {

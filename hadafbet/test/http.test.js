@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
+import { config } from '../src/config.js';
 
 async function serve(t) {
   const s = setup();
@@ -65,4 +66,26 @@ test('invite link counts the visit and forwards the code', async (t) => {
   const response = await fetch(`${base}/r/${code}`, { redirect: 'manual' });
   assert.equal(response.headers.get('location'), `/register?ref=${code}`);
   assert.equal(app.referrals.dashboard(id).clicks, 1);
+});
+
+test('an allowed site gets a token and a one-use stream ticket; others get neither', async (t) => {
+  const origin = 'https://site.github.io';
+  config.allowedOrigins = [origin];
+  t.after(() => { config.allowedOrigins = []; });
+  const { base, post } = await serve(t);
+  const preflight = (from) => fetch(`${base}/api/login`, { method: 'OPTIONS', headers: { Origin: from } });
+  assert.equal((await preflight(origin)).headers.get('access-control-allow-origin'), origin);
+  assert.equal((await preflight('https://evil.example')).headers.get('access-control-allow-origin'), null);
+
+  assert.equal('token' in (await (await post('register', account)).json()), false);
+  const { token } = await (await post('login', { identity: 'taher19', password: 'password123' }, { Origin: origin })).json();
+  const headers = { Authorization: `Bearer ${token}` };
+  assert.equal((await fetch(`${base}/api/me`, { headers })).status, 200);
+  assert.equal((await post('stream-ticket', {})).status, 401);
+  const { ticket } = await (await post('stream-ticket', {}, headers)).json();
+  const stream = await fetch(`${base}/api/stream?ticket=${ticket}`, { headers: { Origin: origin } });
+  assert.equal(stream.headers.get('access-control-allow-origin'), origin);
+  await stream.body.cancel();
+  await post('logout', {}, headers);
+  assert.equal((await fetch(`${base}/api/me`, { headers })).status, 401);
 });
