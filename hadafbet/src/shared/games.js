@@ -1,14 +1,16 @@
 import { AppError } from '../errors.js';
 
-const RETURN = 0.97; // average share of the stake paid back
+/** What a winning call on the sum of two dice pays: 15, 6 and 15 of the 36 throws. */
+export const DICE_PAYS = { under: 2.32, seven: 5.82, over: 2.32 };
 
 /** Each game validates its input and returns { multiplier, outcome }. rand(n) gives a fair integer in [0, n). */
 export const games = {
   dice(input, rand) {
-    const chance = Number(input.chance);
-    if (!Number.isInteger(chance) || chance < 5 || chance > 90) throw new AppError('اختر نسبة بين 5 و 90');
-    const roll = rand(100) + 1;
-    return { multiplier: roll <= chance ? Math.floor((RETURN * 10_000) / chance) / 100 : 0, outcome: { chance, roll } };
+    if (!Object.hasOwn(DICE_PAYS, input.pick)) throw new AppError('اختر توقعك لمجموع النردين');
+    const dice = [rand(6) + 1, rand(6) + 1];
+    const sum = dice[0] + dice[1];
+    const result = sum < 7 ? 'under' : sum > 7 ? 'over' : 'seven';
+    return { multiplier: result === input.pick ? DICE_PAYS[result] : 0, outcome: { pick: input.pick, dice } };
   },
   penalty(input, rand) {
     const corners = ['right', 'center', 'left'];
