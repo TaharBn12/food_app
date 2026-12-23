@@ -2,12 +2,13 @@ import { $, api, html, points, store, toast } from './util.js';
 import { state } from './state.js';
 import { setBalance } from './shell.js';
 import { diceTable, throwDice } from './dice3d.js';
+import { kick, penaltyStage } from './penalty.js';
 import { DICE_PAYS } from './shared/games.js';
 
 const GAMES = {
   rocket: { name: 'كراش', text: 'اسحب قبل أن ينفجر' },
   dice: { name: 'النرد', text: 'ارمِ نردين وتوقع المجموع', go: 'ارمِ النردين' },
-  penalty: { name: 'ضربة جزاء', text: 'سدد بعيدًا عن الحارس', go: 'سدد' },
+  penalty: { name: 'ضربة جزاء', text: 'اختر الزاوية وسدد بعيدًا عن الحارس', go: 'سدد' },
 };
 export const gameCards = () => html`<div class="games">${Object.entries(GAMES).filter(([id]) => !state.site.disabledGames.includes(id)).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
   <img src="img/${id}.webp" alt="" width="420" height="420"><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;
@@ -19,8 +20,7 @@ const stages = {
   dice: () => html`<div class="stage dice">${diceTable()}<output id="big" role="status"></output></div>
     <div class="dice-past" dir="ltr"></div>
     <div class="dice-picks">${Object.entries(DICE_PICKS).map(([id, name]) => html`<label><input type="radio" name="pick" value="${id}" ${id === 'under' && html`checked`}><span><strong>${name}</strong><small dir="ltr">×${DICE_PAYS[id]}</small></span></label>`)}</div>`,
-  penalty: () => html`<div class="stage penalty"><div class="net">${Object.entries(CORNERS).map(([id, name]) => html`<label><input type="radio" name="corner" value="${id}" ${id === 'right' && html`checked`}><span>${name}</span></label>`)}
-    <i id="keeper" aria-hidden="true"></i></div></div>`,
+  penalty: () => html`${penaltyStage()}<div class="dice-past" dir="ltr"></div>`,
 };
 
 function gameView(id) {
@@ -59,9 +59,12 @@ const reveals = {
     while (past.children.length > 12) past.lastElementChild.remove();
     return `${dice[0]} + ${dice[1]} = ${sum}`;
   },
-  penalty({ keeper }, won) {
-    $('#keeper').className = keeper;
-    return won ? `هدف! الحارس ارتمى نحو ${CORNERS[keeper]}` : 'صدّها الحارس';
+  async penalty({ corner, keeper }, won) {
+    await kick($('.pitch'), corner, keeper, won);
+    const past = $('.dice-past');
+    past.insertAdjacentHTML('afterbegin', `<span>${won ? '⚽' : '✋'}</span>`);
+    while (past.children.length > 12) past.lastElementChild.remove();
+    return won ? `هدف! الحارس ذهب نحو ${CORNERS[keeper]}` : 'صدّها الحارس';
   },
 };
 
