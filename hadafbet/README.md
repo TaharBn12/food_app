@@ -27,7 +27,7 @@ npm test
 | `live.html` `upcoming.html` `results.html` | المباشر، القادمة، النتائج |
 | `sport.html` `match.html` | رياضة أو بطولة، وتفاصيل مباراة |
 | `games.html` `rocket.html` `dice.html` `penalty.html` | الألعاب |
-| `favorites` · `menu` | المفضلة · القائمة |
+| `favorites.html` `menu.html` | المفضلة، القائمة |
 | `register.html` `login.html` | إنشاء حساب، تسجيل الدخول |
 | `forgot.html` `reset.html` `verify.html` | استعادة كلمة المرور، تأكيد البريد |
 | `account.html` `admin.html` | حسابي، الإدارة |
