@@ -5,7 +5,7 @@ import { referralRules as R } from './config.js';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const DAY = 86_400_000;
 
-export function createReferrals(db, wallet) {
+export function createReferrals(db, wallet, mail) {
   const byCode = (code) =>
     typeof code === 'string' && code ? db.get('SELECT id, username FROM users WHERE lower(referral_code) = lower($1)', code.trim()) : undefined;
 
@@ -50,24 +50,44 @@ export function createReferrals(db, wallet) {
     );
   }
 
+  /** Counts a friend who has played enough and, when the site can send mail, confirmed the email. */
+  function promote(playerId) {
+    return db.tx(async () => {
+      const player = await db.get(
+        `UPDATE users SET referral_status = 'qualified'
+         WHERE id = $1 AND referral_status = 'pending' AND wagered >= $2 AND (verified_at IS NOT NULL OR $3::boolean) RETURNING referred_by`,
+        playerId, R.qualifyWager, !mail.enabled);
+      if (!player) return;
+      await credit(player.referred_by, playerId, 1, 'signup', playerId, R.referrerBonus);
+      const tier = tierFor(await qualifiedCount(player.referred_by));
+      await credit(player.referred_by, null, 1, 'tier', tier.key, tier.reward);
+    });
+  }
+
+  /** An admin accepts a held signup, or cuts its link to the referrer. */
+  function review(playerId, approve) {
+    return db.tx(async () => {
+      const player = await db.get(
+        `UPDATE users SET referral_status = $1${approve ? '' : ', referred_by = NULL'} WHERE id = $2 AND referral_status = 'review' RETURNING id`,
+        approve ? 'pending' : 'none', playerId);
+      if (!player) throw new AppError('هذه الإحالة رُوجعت من قبل', 409);
+      if (!approve) return;
+      await wallet.move(playerId, R.inviteeBonus, 'invitee_bonus');
+      await promote(playerId);
+    });
+  }
+
   /**
    * Called once per settled bet or game round. Pays the three-level commission
-   * and promotes the player's own referral to "qualified" when due.
+   * and promotes the player's own referral when due.
    * The UNIQUE(user, kind, source) constraint makes repeats harmless.
    */
   function onWager(playerId, stake, kind, sourceId) {
     return db.tx(async () => {
       await db.run('UPDATE users SET wagered = wagered + $1 WHERE id = $2', stake, playerId);
-      const player = await db.get('SELECT id, wagered, referred_by, referral_status FROM users WHERE id = $1', playerId);
+      await promote(playerId);
 
-      if (player.referral_status === 'pending' && player.wagered >= R.qualifyWager) {
-        await db.run("UPDATE users SET referral_status = 'qualified' WHERE id = $1", playerId);
-        await credit(player.referred_by, playerId, 1, 'signup', playerId, R.referrerBonus);
-        const tier = tierFor(await qualifiedCount(player.referred_by));
-        await credit(player.referred_by, null, 1, 'tier', tier.key, tier.reward);
-      }
-
-      let current = player;
+      let current = await db.get('SELECT id, referred_by, referral_status FROM users WHERE id = $1', playerId);
       for (let level = 1; level <= 3; level++) {
         if (!current.referred_by || current.referral_status === 'review') break;
         const rate = level === 1 ? tierFor(await qualifiedCount(current.referred_by)).rate : level === 2 ? R.level2 : R.level3;
@@ -79,6 +99,8 @@ export function createReferrals(db, wallet) {
 
   async function claim(userId) {
     return db.tx(async () => {
+      const { verified_at: verified } = await db.get('SELECT verified_at FROM users WHERE id = $1', userId);
+      if (mail.enabled && !verified) throw new AppError('أكّد بريدك من صفحة «حسابي» أولًا');
       const { total } = await db.get(
         `WITH taken AS (UPDATE commissions SET claimed_at = $1 WHERE user_id = $2 AND claimed_at IS NULL RETURNING amount)
          SELECT COALESCE(SUM(amount), 0) AS total FROM taken`, Date.now(), userId);
@@ -157,9 +179,9 @@ export function createReferrals(db, wallet) {
       members,
       recent: recent.map((row) => ({ ...row, username: row.username && row.level > 1 ? mask(row.username) : row.username })),
       leaders: leaders.map((l) => ({ name: l.id === userId ? l.username : mask(l.username), count: l.count, me: l.id === userId })),
-      rules: { inviteeBonus: R.inviteeBonus, referrerBonus: R.referrerBonus, qualifyWager: R.qualifyWager, minClaim: R.minClaim },
+      rules: { inviteeBonus: R.inviteeBonus, referrerBonus: R.referrerBonus, qualifyWager: R.qualifyWager, minClaim: R.minClaim, confirmEmail: mail.enabled },
     };
   }
 
-  return { byCode, newCode, trackClick, attach, onWager, claim, customizeCode, dashboard };
+  return { byCode, newCode, trackClick, attach, promote, review, onWager, claim, customizeCode, dashboard };
 }

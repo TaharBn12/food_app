@@ -24,6 +24,14 @@ export const config = {
   clientIpHeader: (env.CLIENT_IP_HEADER || '').toLowerCase(),
   // Sites on other origins allowed to use the API, e.g. https://name.github.io
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
+  // Usernames allowed into admin.html.
+  admins: (env.ADMIN_USERNAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  mail: {
+    key: (env.BREVO_API_KEY || '').trim(),
+    from: (env.MAIL_FROM || '').trim(),
+    // Address in emailed links. Render sets RENDER_EXTERNAL_URL itself.
+    siteUrl: (env.SITE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${num('PORT', 3000)}`).trim().replace(/\/$/, ''),
+  },
   trustProxyHops: num('TRUST_PROXY_HOPS', 0),
 };
 

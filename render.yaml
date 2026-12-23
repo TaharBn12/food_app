@@ -19,5 +19,15 @@ services:
         value: "1"
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # Links in emails open this site.
+      - key: SITE_URL
+        value: https://taharbn12.github.io/food_app
+      # Optional, see hadafbet/README.md: email through Brevo, and who may open admin.html.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: ADMIN_USERNAMES
+        sync: false
       - key: ALLOWED_ORIGINS
         value: https://taharbn12.github.io

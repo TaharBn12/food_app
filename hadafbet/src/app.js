@@ -11,6 +11,9 @@ import { createAuth } from './auth.js';
 import { createMatchStore } from './matches.js';
 import { createBetting } from './betting.js';
 import { createGames } from './games.js';
+import { createMailer } from './mail.js';
+import { createAccount } from './account.js';
+import { createAdmin } from './admin.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const TYPES = {
@@ -34,13 +37,15 @@ function createLimiter() {
   };
 }
 
-export function createApp(db) {
+export function createApp(db, { mail = createMailer(config.mail) } = {}) {
   const clients = new Set();
   const send = (client, event, data) => client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   const wallet = createWallet(db);
-  const referrals = createReferrals(db, wallet);
+  const referrals = createReferrals(db, wallet, mail);
   const auth = createAuth(db, wallet, referrals);
+  const account = createAccount(db, referrals, mail);
+  const admin = createAdmin(db, referrals, mail);
   let betting;
   const matches = createMatchStore(db, {
     onChange: (changed) => { for (const c of clients) send(c, 'matches', changed); },
@@ -106,13 +111,14 @@ export function createApp(db) {
     throw new AppError('طلب غير صالح');
   }
 
-  // Handlers receive { req, res, user, body, ip, param }. Third item: login required.
+  // Handlers receive { req, res, user, body, ip, param, query }. Third item: login required, or 'admin'.
   const routes = [
     ['GET', /^\/api\/state$/, false, ({ user }) => ({
       user: user ?? null,
       matches: matches.list(),
       now: Date.now(),
       provider: { name: app.provider?.name },
+      mail: mail.enabled,
       rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
     })],
     ['GET', /^\/api\/health$/, false, () => ({ ok: true })],
@@ -130,6 +136,10 @@ export function createApp(db) {
     ['POST', /^\/api\/register$/, false, async ({ req, body, ip, res }) => {
       limit(`register|${ip}`, 10, 3_600_000);
       const session = await auth.register(body, ip);
+      if (mail.enabled) {
+        const user = await auth.userFor(session.token);
+        account.sendConfirmation(user).catch((error) => console.error('confirmation failed:', error.message)); // signup does not wait for it
+      }
       return signedIn(req, res, session);
     }],
     ['POST', /^\/api\/login$/, false, async ({ req, body, ip, res }) => {
@@ -141,6 +151,50 @@ export function createApp(db) {
     ['POST', /^\/api\/logout$/, false, async ({ req, res }) => {
       await auth.logout(tokenOf(req));
       setCookie(res, '', 0);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/password\/forgot$/, false, ({ body, ip }) => {
+      limit(`forgot|${ip}`, 10, 3_600_000);
+      const email = String(body.email ?? '').trim();
+      limit(`forgot|${email.toLowerCase().slice(0, 254)}`, 4, 3_600_000);
+      account.forgot(email);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/password\/reset$/, false, async ({ req, res, body, ip }) => {
+      limit(`reset|${ip}`, 20, 3_600_000);
+      return signedIn(req, res, await auth.openSession(await account.reset(body.token, body.password)));
+    }],
+    ['POST', /^\/api\/password\/change$/, true, async ({ req, user, body }) => {
+      limit(`password|${user.id}`, 10, 600_000);
+      await account.changePassword(user.id, body, tokenOf(req));
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/email\/confirm$/, false, async ({ body, ip }) => {
+      limit(`confirm|${ip}`, 30, 3_600_000);
+      await account.confirm(body.token);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/email\/resend$/, true, async ({ user }) => {
+      limit(`mail|${user.id}`, 5, 3_600_000);
+      await account.resend(user);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/email\/change$/, true, async ({ user, body }) => {
+      limit(`password|${user.id}`, 10, 600_000);
+      limit(`mail|${user.id}`, 5, 3_600_000);
+      await account.changeEmail(user, body);
+      return { ok: true };
+    }],
+    ['GET', /^\/api\/admin\/overview$/, 'admin', () => admin.overview()],
+    ['GET', /^\/api\/admin\/users$/, 'admin', ({ query }) =>
+      admin.users((query.get('q') ?? '').trim().slice(0, 254), Math.min(10_000, Math.max(0, Math.trunc(Number(query.get('page'))) || 0)))],
+    ['POST', /^\/api\/admin\/users\/(\d{1,15})$/, 'admin', async ({ param, body }) => {
+      await admin.setBlocked(Number(param), body.blocked === true);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/admin\/referrals\/(\d{1,15})$/, 'admin', async ({ param, body }) => {
+      if (typeof body.approve !== 'boolean') throw new AppError('طلب غير صالح');
+      await admin.review(Number(param), body.approve);
       return { ok: true };
     }],
     ['GET', /^\/api\/bets$/, true, async ({ user }) => ({ bets: await betting.forUser(user.id) })],
@@ -159,7 +213,7 @@ export function createApp(db) {
     ['POST', /^\/api\/referrals\/code$/, true, async ({ user, body }) => ({ code: await referrals.customizeCode(user.id, body.code) })],
   ];
 
-  async function api(req, res, path) {
+  async function api(req, res, path, query) {
     let methodMismatch = false;
     for (const [method, pattern, needsUser, handler] of routes) {
       const match = pattern.exec(path);
@@ -169,8 +223,9 @@ export function createApp(db) {
       if (method === 'POST' && req.headers['x-requested-with'] !== 'hadafbet') throw new AppError('طلب غير صالح', 403);
       const user = await auth.userFor(tokenOf(req));
       if (needsUser && !user) throw new AppError('سجّل الدخول أولًا', 401);
+      if (needsUser === 'admin' && !user.admin) throw new AppError('هذه الصفحة للإدارة فقط', 403);
       const body = method === 'POST' ? await readBody(req) : null;
-      return json(res, 200, await handler({ req, res, user, body, ip: clientIp(req), param: match[1] }));
+      return json(res, 200, await handler({ req, res, user, body, ip: clientIp(req), param: match[1], query }));
     }
     throw new AppError('غير موجود', methodMismatch ? 405 : 404);
   }
@@ -228,7 +283,7 @@ export function createApp(db) {
         }
       }
       if (path === '/api/stream' && req.method === 'GET') return await stream(req, res, url.searchParams.get('ticket'));
-      if (path.startsWith('/api/')) return await api(req, res, path);
+      if (path.startsWith('/api/')) return await api(req, res, path, url.searchParams);
       const invite = /^\/r\/([A-Za-z0-9]{4,12})$/.exec(path);
       if (invite) {
         const ip = clientIp(req);
@@ -247,5 +302,5 @@ export function createApp(db) {
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { wallet, referrals, auth, betting, games });
+  return Object.assign(app, { wallet, referrals, auth, account, admin, mail, betting, games });
 }

@@ -19,6 +19,7 @@ setInterval(() => tidy().catch((error) => console.error('cleanup failed:', error
 app.server.listen(config.port, '0.0.0.0', () => {
   console.log(`HadafBet on http://localhost:${config.port} (provider: ${app.provider.name})`);
   app.provider.start();
+  if (!app.mail.enabled) console.log('Mail is off: set BREVO_API_KEY and MAIL_FROM to confirm emails and recover passwords');
 });
 
 function shutdown() {
