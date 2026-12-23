@@ -33,6 +33,7 @@ npm test
 | `support.html` `promo.html` `info.html` | الدعم، أكواد الهدايا، المعلومات |
 | `register.html` `login.html` | إنشاء حساب، تسجيل الدخول |
 | `forgot.html` `reset.html` `verify.html` | استعادة كلمة المرور، تأكيد البريد |
+| `topup.html` | شحن النقاط: طرق مجانية فقط |
 | `account.html` `admin.html` | الملف الشخصي، الإدارة |
 | `bets.html` `wallet.html` `referrals.html` | توقعاتي، المحفظة، الإحالة |
 

@@ -46,7 +46,7 @@ function view() {
   const tab = current();
   return html`${user
       ? html`<div class="who"><span class="disc">${icon('user')}</span><a href="account.html"><strong><bdi>${user.firstName ? `${user.firstName} ${user.lastName}` : user.username}</bdi></strong><span>الملف الشخصي</span></a></div>
-        <div class="wallet-bar"><a href="wallet.html">${icon('wallet')}<b>${points(user.balance)}</b> نقطة</a><a class="btn primary" href="wallet.html">المحفظة</a></div>`
+        <div class="wallet-bar"><a href="wallet.html">${icon('wallet')}<b>${points(user.balance)}</b> نقطة</a><a class="btn primary" href="topup.html">+ شحن النقاط</a></div>`
       : html`<section class="banner"><div><h2>ابدأ بـ 10,000 نقطة</h2><p>التسجيل مجاني، والنقاط بلا قيمة مالية.</p>
           <a class="btn white" href="register.html">إنشاء حساب</a> <a class="btn outline" href="login.html">دخول</a></div></section>`}
     <nav class="menu-tabs" aria-label="أقسام القائمة">${TABS.map(([id, name, sign]) => html`<a href="#${id}" ${id === tab && html`aria-current="true"`}>${icon(sign)}<span>${name}</span></a>`)}</nav>
