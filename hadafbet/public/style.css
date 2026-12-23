@@ -337,10 +337,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); min-height: 32px; 
 .game { max-width: 620px; display: grid; gap: 10px; }
 .stage { position: relative; height: 200px; border-radius: var(--radius); background: linear-gradient(#1a0b2e, #5a1450); color: #fff; display: grid; place-items: center; overflow: hidden; }
 .stage output { font-size: 46px; font-weight: 700; direction: ltr; z-index: 1; }
-.stage.dice { padding: 24px; }
-.dice-track { position: relative; width: 100%; height: 14px; border-radius: 7px; background: #ffffff2e; }
-#zone { position: absolute; inset: 0 auto 0 0; border-radius: 7px; background: #ff7fb0; }
-#pin { position: absolute; top: -6px; width: 4px; height: 26px; margin-left: -2px; background: #fff; border-radius: 2px; }
 .stage.penalty { background: linear-gradient(#0f5a41 72%, #1c7a4c 72%); align-items: start; }
 .net { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); width: 82%; height: 130px; margin-top: 16px; border: 5px solid #fff; border-bottom: 0; background: repeating-linear-gradient(90deg, #ffffff1f 0 1px, transparent 1px 16px), repeating-linear-gradient(#ffffff1f 0 1px, transparent 1px 16px); }
 .net label { display: grid; cursor: pointer; }
@@ -632,3 +628,36 @@ details { margin-bottom: 12px; }
 .crash-players td, .crash-players th { font-variant-numeric: tabular-nums; }
 .crash-players tr.out { background: #1f9d5522; }
 .crash-fair { overflow-wrap: anywhere; font-size: 12.5px; color: var(--muted); }
+
+/* dice: real cubes on a felt table */
+.stage.dice { height: 250px; background: radial-gradient(ellipse at 50% 35%, #1d8a5c, #0b4a31 75%); box-shadow: inset 0 0 0 8px #5b3318, inset 0 0 0 10px #c9963a, inset 0 0 40px 10px #0007; }
+.dice-table { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; gap: 46px; padding-top: 22px; }
+.stage.dice output { position: absolute; top: 14px; min-width: 56px; font-size: 34px; text-align: center; text-shadow: 0 2px 8px #000a; }
+.die-slot { --size: 72px; position: relative; width: var(--size); height: var(--size); }
+.die-shadow { position: absolute; left: -6px; right: -6px; bottom: -14px; height: 34px; border-radius: 50%; background: radial-gradient(closest-side, #000a, transparent); }
+.die-move { position: absolute; inset: 0; perspective: 500px; }
+.die-tilt, .die { position: absolute; inset: 0; transform-style: preserve-3d; }
+.die-tilt { transform: rotateX(-58deg); }
+.die .face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; padding: 8px; border-radius: 14px; background: radial-gradient(circle at 35% 30%, #fff, #ece7dc 70%, #cfc8ba); box-shadow: inset 0 0 6px #0004; backface-visibility: hidden; }
+.die .face i { width: 13px; height: 13px; border-radius: 50%; background: #1b1b22; box-shadow: inset 0 2px 3px #000; }
+.die .f1 i { width: 18px; height: 18px; background: #c4232f; }
+.die .f1 { transform: translateZ(36px); }
+.die .f6 { transform: rotateY(180deg) translateZ(36px); }
+.die .f2 { transform: rotateY(90deg) translateZ(36px); }
+.die .f5 { transform: rotateY(-90deg) translateZ(36px); }
+.die .f3 { transform: rotateX(90deg) translateZ(36px); }
+.die .f4 { transform: rotateX(-90deg) translateZ(36px); }
+/* fills the gaps left by the rounded edges */
+.die .core { position: absolute; inset: 1px; border-radius: 6px; background: #cfc8ba; }
+.die .core.y { transform: rotateY(90deg); }
+.die .core.x { transform: rotateX(90deg); }
+.dice-past { display: flex; gap: 6px; overflow: hidden; }
+.dice-past:empty { display: none; }
+.dice-past span { flex: none; min-width: 30px; padding: 2px 8px; border-radius: 13px; background: var(--soft); text-align: center; font-weight: 700; font-size: 13px; }
+.dice-picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dice-picks label { display: grid; cursor: pointer; }
+.dice-picks input { position: absolute; opacity: 0; }
+.dice-picks span { display: grid; justify-items: center; padding: 8px 2px; border: 2px solid transparent; border-radius: 14px; background: var(--soft); }
+.dice-picks small { color: var(--muted); font-weight: 700; }
+.dice-picks input:checked + span { border-color: var(--accent); background: var(--tint); }
+.dice-picks input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }

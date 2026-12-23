@@ -1,28 +1,32 @@
 import { $, api, html, points, store, toast } from './util.js';
 import { state } from './state.js';
 import { setBalance } from './shell.js';
+import { diceTable, throwDice } from './dice3d.js';
+import { DICE_PAYS } from './shared/games.js';
 
 const GAMES = {
   rocket: { name: 'كراش', text: 'اسحب قبل أن ينفجر' },
-  dice: { name: 'النرد', text: 'حدد نسبة فوزك بنفسك', go: 'ارمِ النرد' },
+  dice: { name: 'النرد', text: 'ارمِ نردين وتوقع المجموع', go: 'ارمِ النردين' },
   penalty: { name: 'ضربة جزاء', text: 'سدد بعيدًا عن الحارس', go: 'سدد' },
 };
 export const gameCards = () => html`<div class="games">${Object.entries(GAMES).filter(([id]) => !state.site.disabledGames.includes(id)).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
   <img src="img/${id}.webp" alt="" width="420" height="420"><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;
 
 const CORNERS = { right: 'اليمين', center: 'الوسط', left: 'اليسار' };
+const DICE_PICKS = { under: 'أقل من 7', seven: 'يساوي 7', over: 'أكثر من 7' };
 
 const stages = {
-  dice: html`<div class="stage dice"><output id="big">–</output><div class="dice-track" dir="ltr"><i id="zone"></i><b id="pin" hidden></b></div></div>
-    <label for="chance">نسبة الفوز: <b id="chance-text"></b></label><input id="chance" type="range" min="5" max="90" value="50">`,
-  penalty: html`<div class="stage penalty"><div class="net">${Object.entries(CORNERS).map(([id, name]) => html`<label><input type="radio" name="corner" value="${id}" ${id === 'right' && html`checked`}><span>${name}</span></label>`)}
+  dice: () => html`<div class="stage dice">${diceTable()}<output id="big" role="status"></output></div>
+    <div class="dice-past" dir="ltr"></div>
+    <div class="dice-picks">${Object.entries(DICE_PICKS).map(([id, name]) => html`<label><input type="radio" name="pick" value="${id}" ${id === 'under' && html`checked`}><span><strong>${name}</strong><small dir="ltr">×${DICE_PAYS[id]}</small></span></label>`)}</div>`,
+  penalty: () => html`<div class="stage penalty"><div class="net">${Object.entries(CORNERS).map(([id, name]) => html`<label><input type="radio" name="corner" value="${id}" ${id === 'right' && html`checked`}><span>${name}</span></label>`)}
     <i id="keeper" aria-hidden="true"></i></div></div>`,
 };
 
 function gameView(id) {
   const g = GAMES[id];
   if (state.site.disabledGames.includes(id)) return html`<p class="empty box">هذه اللعبة متوقفة مؤقتًا.</p>`;
-  return html`<form class="panel game" data-form="game" data-game="${id}">${stages[id]}
+  return html`<form class="panel game" data-form="game" data-game="${id}">${stages[id]()}
       <p id="result" role="status">${g.text}</p>
       <label for="game-stake">المبلغ بالنقاط</label>
       <input id="game-stake" type="number" inputmode="decimal" min="10" step="any" value="${store.read('hb_game_stake', 100)}" required>
@@ -35,25 +39,25 @@ function updateGameForm() {
   if (!form) return;
   const stake = Number($('#game-stake').value) || 0;
   let multiplier = 1.45;
-  if (form.dataset.game === 'dice') {
-    const chance = Number($('#chance').value);
-    multiplier = Math.floor(9700 / chance) / 100;
-    $('#chance-text').textContent = `${chance}%`;
-    $('#zone').style.width = `${chance}%`;
-  }
+  if (form.dataset.game === 'dice') multiplier = DICE_PAYS[$('[name=pick]:checked').value];
   $('#win-line').textContent = `العائد عند الفوز: ${points(Math.floor(stake * multiplier * 100 + 1e-6))} نقطة`;
 }
 
 const inputs = {
-  dice: () => ({ chance: Number($('#chance').value) }),
+  dice: () => ({ pick: $('[name=pick]:checked').value }),
   penalty: () => ({ corner: $('[name=corner]:checked').value }),
 };
 const reveals = {
-  dice({ roll, chance }) {
-    $('#big').textContent = roll;
-    $('#pin').hidden = false;
-    $('#pin').style.left = `${roll}%`;
-    return `الرقم ${roll}، وتفوز حتى ${chance}`;
+  async dice({ dice }) {
+    const sum = dice[0] + dice[1];
+    const big = $('#big');
+    big.textContent = '';
+    await throwDice($('.dice-table'), dice);
+    big.textContent = sum;
+    const past = $('.dice-past');
+    past.insertAdjacentHTML('afterbegin', `<span>${sum}</span>`);
+    while (past.children.length > 12) past.lastElementChild.remove();
+    return `${dice[0]} + ${dice[1]} = ${sum}`;
   },
   penalty({ keeper }, won) {
     $('#keeper').className = keeper;

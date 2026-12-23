@@ -80,13 +80,13 @@ test('repeating a request does not bet twice; singles charge per selection', asy
 test('ledger always adds up to the balance', async () => {
   const t = await setup();
   const user = await t.addUser();
-  for (let i = 0; i < 50; i++) await t.app.games.play(user.id, 'dice', { stake: 10, chance: 50 });
+  for (let i = 0; i < 50; i++) await t.app.games.play(user.id, 'dice', { stake: 10, pick: 'under' });
   const { sum } = await t.db.get('SELECT SUM(amount) AS sum FROM transactions WHERE user_id = $1', user.id);
   assert.equal(sum / 100, await t.balance(user));
 });
 
 test('games return about 97%', () => {
-  const inputs = { dice: { chance: 50 }, penalty: { corner: 'left' } };
+  const inputs = { dice: { pick: 'seven' }, penalty: { corner: 'left' } };
   for (const [name, input] of Object.entries(inputs)) {
     let back = 0;
     for (let i = 0; i < 100_000; i++) back += games[name](input, randomInt).multiplier;
