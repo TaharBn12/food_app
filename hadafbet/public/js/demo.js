@@ -10,6 +10,7 @@ import { createDetails } from './shared/details.js';
 import { createEspn } from './shared/espn.js';
 import { games } from './shared/games.js';
 import { referralRules, rules } from './shared/rules.js';
+import { DEFAULT_SITE } from './shared/site.js';
 
 const FEED = 'hb_feed';
 const ACCOUNTS = 'hb_demo_accounts';
@@ -30,7 +31,7 @@ function update(change) {
   return result;
 }
 const me = (db) => db.users.find((u) => u.id === db.session);
-const publicUser = (u) => (u ? { id: u.id, username: u.username, email: u.email, balance: u.balance, referralCode: u.code } : null);
+const publicUser = (u) => (u ? { id: u.id, username: u.username, email: u.email, balance: u.balance, referralCode: u.code, firstName: u.firstName ?? '', lastName: u.lastName ?? '', city: u.city ?? '', createdAt: u.createdAt ?? null, unread: 0 } : null);
 function need(db) {
   const user = me(db);
   if (!user) throw new AppError('سجّل الدخول أولًا', 401);
@@ -71,7 +72,7 @@ async function register({ username = '', email = '', password = '', referralCode
   const salt = newCode() + newCode();
   const secret = await hash(password, salt);
   return update((db) => {
-    const user = { id: db.nextId++, username, email, salt, secret, balance: 0, code: newCode(), refilledAt: 0 };
+    const user = { id: db.nextId++, username, email, salt, secret, balance: 0, code: newCode(), refilledAt: 0, createdAt: Date.now() };
     db.users.push(user);
     db.session = user.id;
     move(db, user, rules.welcomeBonus, 'welcome');
@@ -273,7 +274,15 @@ const details = createDetails();
 async function handle(path, body) {
   const [head, tail] = path.split('/');
   const post = body !== undefined;
-  if (path === 'state') return { user: publicUser(me(load())), matches: [...rows.values()].filter((m) => m.status !== 'cancelled').map(serialize), provider: { name: 'espn' }, rules };
+  if (path === 'state') return { user: publicUser(me(load())), matches: [...rows.values()].filter((m) => m.status !== 'cancelled').map(serialize), provider: { name: 'espn' }, rules, site: DEFAULT_SITE };
+  if (path === 'messages') return { messages: [] };
+  if (path === 'messages/read' || path === 'sessions/end-others') return { ok: true };
+  if (path === 'logins') return { logins: [] };
+  if (path === 'profile') return update((db) => {
+    const { firstName, lastName, city } = body;
+    Object.assign(need(db), { firstName: String(firstName).slice(0, 40), lastName: String(lastName).slice(0, 40), city: String(city).slice(0, 40) });
+    return { ok: true };
+  });
   if (path === 'me') return { user: publicUser(need(load())) };
   if (head === 'matches') {
     if (!rows.has(tail)) throw new AppError('المباراة غير موجودة', 404);

@@ -15,6 +15,7 @@ import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
 import { createDetails } from './shared/details.js';
+import { createSite } from './site.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const TYPES = {
@@ -47,6 +48,8 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
   const auth = createAuth(db, wallet, referrals);
   const account = createAccount(db, referrals, mail);
   const admin = createAdmin(db, referrals, mail);
+  const site = createSite(db, wallet);
+  const broadcast = (event, data) => { for (const c of clients) send(c, event, data); };
   let betting;
   const matches = createMatchStore(db, {
     onChange: (changed) => { for (const c of clients) send(c, 'matches', changed); },
@@ -72,7 +75,9 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
   const isRemote = (req) => config.allowedOrigins.includes(req.headers.origin);
   const signedIn = async (req, res, session) => {
     setCookie(res, session.token, session.maxAge);
-    return { user: await auth.userFor(session.token), ...(isRemote(req) && { token: session.token }) };
+    const user = await auth.userFor(session.token);
+    await auth.record(user.id, req.headers['user-agent']);
+    return { user, ...(isRemote(req) && { token: session.token }) };
   };
   // EventSource cannot send headers; a short-lived single-use ticket keeps the token out of URLs.
   const tickets = new Map();
@@ -120,6 +125,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       now: Date.now(),
       provider: { name: app.provider?.name },
       mail: mail.enabled,
+      site: site.get(),
       rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
     })],
     ['GET', /^\/api\/health$/, false, () => ({ ok: true })],
@@ -204,15 +210,49 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       await admin.review(Number(param), body.approve);
       return { ok: true };
     }],
+    ['GET', /^\/api\/messages$/, false, async () => ({ messages: await site.messages() })],
+    ['POST', /^\/api\/messages\/read$/, true, async ({ user }) => { await site.markRead(user.id); return { ok: true }; }],
+    ['GET', /^\/api\/support$/, true, async ({ user }) => ({ tickets: await site.tickets(user.id) })],
+    ['POST', /^\/api\/support$/, true, async ({ user, body }) => {
+      limit(`support|${user.id}`, 10, 3_600_000);
+      await site.ask(user.id, body);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/promo$/, true, ({ user, body }) => {
+      limit(`promo|${user.id}`, 10, 600_000);
+      return site.redeem(user.id, body.code);
+    }],
+    ['POST', /^\/api\/profile$/, true, async ({ user, body }) => { await auth.saveProfile(user.id, body); return { ok: true }; }],
+    ['GET', /^\/api\/logins$/, true, async ({ user }) => ({ logins: await auth.logins(user.id) })],
+    ['POST', /^\/api\/sessions\/end-others$/, true, async ({ req, user }) => { await auth.endOthers(user.id, tokenOf(req)); return { ok: true }; }],
+    ['GET', /^\/api\/admin\/content$/, 'admin', async () => ({
+      site: site.get(), messages: await site.messages(), tickets: await site.allTickets(), promos: await site.promos(),
+    })],
+    ['POST', /^\/api\/admin\/site$/, 'admin', async ({ body }) => {
+      const next = await site.save(body);
+      broadcast('site', next);
+      return { site: next };
+    }],
+    ['POST', /^\/api\/admin\/messages$/, 'admin', async ({ body }) => {
+      await site.postMessage(body);
+      broadcast('message', {});
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/admin\/messages\/(\d{1,15})\/delete$/, 'admin', async ({ param }) => { await site.removeMessage(Number(param)); return { ok: true }; }],
+    ['POST', /^\/api\/admin\/tickets\/(\d{1,15})$/, 'admin', async ({ param, body }) => { await site.reply(Number(param), body); return { ok: true }; }],
+    ['POST', /^\/api\/admin\/promos$/, 'admin', async ({ body }) => { await site.createPromo(body); return { ok: true }; }],
+    ['POST', /^\/api\/admin\/promos\/([A-Z0-9]{4,16})$/, 'admin', async ({ param, body }) => { await site.setPromo(param, body.active === true); return { ok: true }; }],
     ['GET', /^\/api\/bets$/, true, async ({ user }) => ({ bets: await betting.forUser(user.id) })],
     ['POST', /^\/api\/bets$/, true, async ({ user, body }) => {
       limit(`bet|${user.id}`, 40, 60_000);
+      if (!site.get().bettingOpen) throw new AppError('التوقعات متوقفة مؤقتًا من الإدارة', 409);
       return { ...(await betting.place(user.id, body)), user: await auth.userById(user.id) };
     }],
     ['GET', /^\/api\/wallet$/, true, async ({ user }) => ({ transactions: await wallet.history(user.id) })],
     ['POST', /^\/api\/wallet\/refill$/, true, async ({ user }) => ({ balance: await wallet.refill(user.id) })],
     ['POST', /^\/api\/games\/(\w+)$/, true, ({ user, body, param }) => {
       limit(`game|${user.id}`, 60, 60_000);
+      if (site.get().disabledGames.includes(param)) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
       return games.play(user.id, param, body);
     }],
     ['GET', /^\/api\/referrals$/, true, ({ user }) => referrals.dashboard(user.id)],
@@ -309,5 +349,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { wallet, referrals, auth, account, admin, mail, betting, games });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, mail, betting, games });
 }

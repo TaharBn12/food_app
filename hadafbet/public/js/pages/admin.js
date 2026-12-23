@@ -1,6 +1,9 @@
 import { api, html, points, shortDate, toast } from '../util.js';
-import { reload, start } from '../shell.js';
+import { panels, saveContent } from '../admin-content.js';
+import { draw, reload, start } from '../shell.js';
 
+const TABS = [['users', 'المستخدمون'], ['content', 'المحتوى'], ['messages', 'الرسائل'], ['support', 'الدعم'], ['promos', 'الهدايا']];
+let tab = TABS.some(([id]) => `#${id}` === location.hash) ? location.hash.slice(1) : 'users';
 let search = '';
 let page = 0;
 
@@ -29,23 +32,41 @@ const usersBox = ({ users, more }) => html`<section class="panel"><h2>المست
   : html`<p class="empty">لا يوجد مستخدم بهذا الاسم أو البريد.</p>`}
   ${(page > 0 || more) && html`<div class="row-actions pager"><button class="btn" data-action="turn" data-by="-1" ${!page && html`disabled`}>الأحدث</button><button class="btn" data-action="turn" data-by="1" ${!more && html`disabled`}>الأقدم</button></div>`}</section>`;
 
+const usersTab = (d) => html`<section class="panel"><dl class="stats">${[
+    ['المستخدمون', d.counts.users], ['جدد خلال 24 ساعة', d.counts.today], ['بريد مؤكد', d.counts.verified], ['موقوفون', d.counts.blocked],
+    ['التوقعات', d.counts.bets], ['توقعات مفتوحة', d.counts.openBets], ['نقاط لدى المستخدمين', points(d.counts.points)],
+  ].map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></section>${mailBox(d.mail)}${heldBox(d.held)}${usersBox(d)}`;
+const waiting = (d) => d.tickets.filter((t) => !t.reply).length;
+
 start({
   auth: 'user',
   parent: 'menu',
   async load() {
-    const [overview, list] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`)]);
-    return { ...overview, ...list };
+    const [overview, list, content] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content')]);
+    return { ...overview, ...list, ...content };
   },
-  render: (d) => html`<section class="panel"><dl class="stats">${[
-    ['المستخدمون', d.counts.users], ['جدد خلال 24 ساعة', d.counts.today], ['بريد مؤكد', d.counts.verified], ['موقوفون', d.counts.blocked],
-    ['التوقعات', d.counts.bets], ['توقعات مفتوحة', d.counts.openBets], ['نقاط لدى المستخدمين', points(d.counts.points)],
-  ].map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></section>${mailBox(d.mail)}${heldBox(d.held)}${usersBox(d)}`,
+  render: (d) => html`<div class="filters swipe" role="group">${TABS.map(([id, name]) => html`<button data-action="tab" data-tab="${id}" aria-pressed="${id === tab}">${name}${id === 'support' && waiting(d) > 0 && ` (${waiting(d)})`}</button>`)}</div>
+    ${tab === 'users' ? usersTab(d) : panels[tab](d)}`,
   async submit(form) {
+    if (form.dataset.form) {
+      await saveContent(form);
+      return reload();
+    }
     search = form.q.value.trim();
     page = 0;
     await reload();
   },
   actions: {
+    tab(el) { tab = el.dataset.tab; history.replaceState(null, '', `#${tab}`); draw(); },
+    async drop(el) {
+      if (!confirm('حذف هذه الرسالة؟')) return;
+      await api(`admin/messages/${el.dataset.id}/delete`, {});
+      await reload();
+    },
+    async 'promo-toggle'(el) {
+      await api(`admin/promos/${el.dataset.code}`, { active: el.dataset.active === '1' });
+      await reload();
+    },
     async review(el) {
       const approve = el.dataset.approve === '1';
       el.disabled = true;

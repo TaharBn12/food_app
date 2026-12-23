@@ -143,6 +143,8 @@ start({
   async load() {
     const data = await api(`matches/${encodeURIComponent(id)}`);
     state.matches.set(id, data.match);
+    const viewed = store.read('hb_viewed', []);
+    store.write('hb_viewed', [id, ...(Array.isArray(viewed) ? viewed : []).filter((v) => v !== id)].slice(0, 20));
     history = data.history;
     document.title = `${data.match.home} - ${data.match.away} | هدف بت`;
     loadDetails();

@@ -90,6 +90,15 @@ export const leagueRows = (groups) => html`<ul class="league-rows">${groups.map(
   <a href="sport.html?sport=${list[0].sport}&league=${encodeURIComponent(league)}"><span class="disc">${icon(list[0].sport)}</span><bdi>${leagueName(league)}</bdi><b class="num">${list.length}</b></a>${star('league', league, leagueName(league))}</li>`)}</ul>`;
 export const listOr = (list, show, text) => (list.length ? show(list) : html`<p class="empty box">${text}</p>`);
 
+/* ---------- accumulator of the day ---------- */
+/** The admin's matches, or else the most followed ones; each with its likelier winner. */
+export function dailyPicks() {
+  const open = [...state.matches.values()].filter((m) => m.status === 'upcoming' && m.open && m.markets.h2h);
+  const chosen = open.filter((m) => state.site.daily.includes(m.id));
+  return (chosen.length ? chosen : mostFollowed(open, 3))
+    .map((match) => ({ match, selection: match.markets.h2h.home <= match.markets.h2h.away ? 'home' : 'away' }));
+}
+
 /* ---------- odds chart ---------- */
 export const SIDES = ['home', 'draw', 'away'];
 
@@ -117,7 +126,7 @@ export function chart(match, history) {
   const used = SIDES.filter((k) => rows.some((h) => h[k]));
   return html`<ul class="legend">${used.map((k) => html`<li class="l-${k}">${names[k]} <b>${price(rows.at(-1)[k])}</b></li>`)}</ul>
     <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="تغير أسعار نتيجة المباراة مع الوقت">
-      ${[0, 0.5, 1].map((f) => Math.exp(lo + (hi - lo) * f)).map((v) => html`<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="0" y="${Number(y(v)) + 4}">${v.toFixed(2)}</text>`)}
+      ${[0, 0.5, 1].map((f) => Math.exp(lo + (hi - lo) * f)).map((v) => html`<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="0" y="${Number(y(v)) + 4}">${price(v)}</text>`)}
       ${used.map((k) => html`<path class="l-${k}" d="${path(k)}"/>`)}
       <text x="${left}" y="${H - 4}">${time(t0)}</text><text x="${W}" y="${H - 4}" text-anchor="end">${time(t1)}</text></svg>`;
 }

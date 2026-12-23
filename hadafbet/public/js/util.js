@@ -1,4 +1,5 @@
 import { API } from './site-config.js';
+import { formatOdds } from './prefs.js';
 
 class Safe { constructor(value) { this.value = value; } }
 const escapeText = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -17,7 +18,7 @@ export const $$ = (selector, root = document) => [...root.querySelectorAll(selec
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 /** Server amounts are in hundredths of a point. */
 export const points = (amount) => number.format(amount / 100);
-export const price = (value) => (value ? value.toFixed(2) : '–');
+export const price = (value) => (value > 1 ? formatOdds(value) : '–');
 export const percent = (basisPoints) => `${basisPoints / 100}%`;
 
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });

@@ -1,30 +1,35 @@
-import { api, html, toast } from '../util.js';
+import { api, html, shortDate, toast } from '../util.js';
 import { state } from '../state.js';
 import { loadState, reload, renderChrome, start } from '../shell.js';
 
-const field = (name, label, type, autocomplete, hint = '') => html`<div class="field"><label for="f-${name}">${label}</label>
-  <input id="f-${name}" name="${name}" type="${type}" autocomplete="${autocomplete}" required dir="ltr" aria-describedby="e-${name}"><small id="e-${name}">${hint}</small></div>`;
-const form = (name, title, button, fields) => html`<form class="panel" data-form="${name}" method="post" novalidate><h2>${title}</h2>${fields}
+const field = (name, label, type, autocomplete, { hint = '', value = '', ltr = true, required = true } = {}) => html`<div class="field"><label for="f-${name}">${label}</label>
+  <input id="f-${name}" name="${name}" type="${type}" autocomplete="${autocomplete}" value="${value}" ${required && html`required`} dir="${ltr ? 'ltr' : 'auto'}" aria-describedby="e-${name}"><small id="e-${name}">${hint}</small></div>`;
+const form = (name, title, button, fields) => html`<form class="panel" id="${name}" data-form="${name}" method="post" novalidate><h2>${title}</h2>${fields}
   <p class="form-error" role="alert"></p><button class="btn primary">${button}</button></form>`;
+const line = (label, value) => html`<li><span>${label}</span><b><bdi>${value || '–'}</bdi></b></li>`;
 
 function view(user) {
-  return html`<section class="panel"><h2><bdi>${user.username}</bdi></h2>
-      <p><bdi>${user.email}</bdi> <span class="badge ${user.verified ? 'won' : 'pending'}">${user.verified ? 'مؤكد' : 'غير مؤكد'}</span></p>
-      ${!user.verified && (state.mail
-        ? html`<p class="lead">أكّد بريدك لتستطيع تحويل أرباح الإحالة واستعادة حسابك إن نسيت كلمة المرور.</p><button class="btn primary" data-action="resend">أرسل رابط التأكيد</button>`
-        : html`<p class="muted">إرسال البريد غير مفعّل في الموقع بعد.</p>`)}</section>
-  <div class="ref-grid">
+  return html`<h2 class="day">الحساب</h2><ul class="info-rows">
+      ${line('رقم الحساب', user.id)}${line('اسم المستخدم', user.username)}${line('البريد', user.email)}
+      ${line('تاريخ التسجيل', user.createdAt && shortDate(user.createdAt))}
+      <li><span>حالة البريد</span><span class="badge ${user.verified ? 'won' : 'pending'}">${user.verified ? 'مؤكد' : 'غير مؤكد'}</span></li></ul>
+    ${!user.verified && state.mail && html`<p class="note">أكّد بريدك لتستطيع استعادة حسابك وتحويل أرباح الإحالة. <button class="link" data-action="resend">أرسل رابط التأكيد</button></p>`}
+    <h2 class="day">المعلومات الشخصية</h2>
+    ${form('profile', 'بياناتك (اختيارية)', 'حفظ', [
+      field('firstName', 'الاسم', 'text', 'given-name', { value: user.firstName, ltr: false, required: false }),
+      field('lastName', 'اللقب', 'text', 'family-name', { value: user.lastName, ltr: false, required: false }),
+      field('city', 'المدينة', 'text', 'address-level2', { value: user.city, ltr: false, required: false })])}
     ${form('password', 'تغيير كلمة المرور', 'حفظ كلمة المرور', [
       field('current', 'كلمة المرور الحالية', 'password', 'current-password'),
-      field('password', 'كلمة المرور الجديدة', 'password', 'new-password', '8 أحرف على الأقل')])}
+      field('password', 'كلمة المرور الجديدة', 'password', 'new-password', { hint: '8 أحرف على الأقل' })])}
     ${form('email', 'تغيير البريد', 'حفظ البريد', [
       field('email', 'البريد الجديد', 'email', 'email'),
       field('emailPassword', 'كلمة المرور الحالية', 'password', 'current-password')])}
-  </div>
-  <button class="btn" data-action="logout">خروج</button>`;
+    <button class="btn wide" data-action="logout">خروج</button>`;
 }
 
 const MESSAGES = {
+  profile: () => 'حُفظت بياناتك',
   password: () => 'تغيّرت كلمة مرورك، وخرج حسابك من الأجهزة الأخرى',
   email: () => (state.mail ? 'حُفظ بريدك الجديد. افتح رسالة التأكيد' : 'حُفظ بريدك الجديد'),
 };
@@ -36,7 +41,7 @@ start({
   render: view,
   async submit(el) {
     const kind = el.dataset.form;
-    await api(`${kind}/change`, Object.fromEntries(new FormData(el)));
+    await api(kind === 'profile' ? 'profile' : `${kind}/change`, Object.fromEntries(new FormData(el)));
     await loadState();
     renderChrome();
     await reload();
