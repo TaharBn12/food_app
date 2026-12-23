@@ -1,8 +1,8 @@
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 
-export function setup() {
-  const db = openDb(':memory:');
+export async function setup() {
+  const db = await openDb('memory://');
   const app = createApp(db);
   let n = 0;
   const addUser = async (referralCode, ip = `10.0.0.${++n}`) => {
@@ -18,6 +18,6 @@ export function setup() {
   const pick = (matchId, selection, odds, market = 'h2h', line = null) => ({ matchId, market, selection, odds, line });
   const bet = (user, stake, selections, extra = {}) =>
     app.betting.place(user.id, { stake, selections, mode: 'multi', requestId: `request-${++n}`, ...extra });
-  const balance = (user) => app.auth.userById(user.id).balance / 100;
+  const balance = async (user) => (await app.auth.userById(user.id)).balance / 100;
   return { db, app, addUser, match, put, finish, pick, bet, balance };
 }

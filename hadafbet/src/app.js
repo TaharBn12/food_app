@@ -17,7 +17,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
 };
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'";
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com; object-src 'none'; base-uri 'self'; form-action 'self'";
 const COOKIE = 'hb_session';
 
 function createLimiter() {
@@ -64,9 +64,9 @@ export function createApp(db) {
   const tokenOf = (req) =>
     /^Bearer ([\w-]+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)hb_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
   const isRemote = (req) => config.allowedOrigins.includes(req.headers.origin);
-  const signedIn = (req, res, session) => {
+  const signedIn = async (req, res, session) => {
     setCookie(res, session.token, session.maxAge);
-    return { user: auth.userFor(session.token), ...(isRemote(req) && { token: session.token }) };
+    return { user: await auth.userFor(session.token), ...(isRemote(req) && { token: session.token }) };
   };
   // EventSource cannot send headers; a short-lived single-use ticket keeps the token out of URLs.
   const tickets = new Map();
@@ -112,20 +112,20 @@ export function createApp(db) {
       user: user ?? null,
       matches: matches.list(),
       now: Date.now(),
-      provider: { name: app.provider?.name, simulated: app.provider?.simulated ?? false },
+      provider: { name: app.provider?.name },
       rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
     })],
     ['GET', /^\/api\/health$/, false, () => ({ ok: true })],
     ['POST', /^\/api\/stream-ticket$/, true, ({ user }) => ({ ticket: issueTicket(user.id) })],
-    ['POST', /^\/api\/invite$/, false, ({ body, ip }) => {
+    ['POST', /^\/api\/invite$/, false, async ({ body, ip }) => {
       limit(`invite|${ip}`, 60, 60_000);
-      return { known: referrals.trackClick(body.code, ip) };
+      return { known: await referrals.trackClick(body.code, ip) };
     }],
     ['GET', /^\/api\/me$/, true, ({ user }) => ({ user })],
-    ['GET', /^\/api\/matches\/([\w-]+)$/, false, ({ param }) => {
-      const row = matches.find(param);
-      if (!row) throw new AppError('المباراة غير موجودة', 404);
-      return { match: matches.serialize(row), history: matches.history(param) };
+    ['GET', /^\/api\/matches\/([\w-]+)$/, false, async ({ param }) => {
+      const match = matches.find(param);
+      if (!match) throw new AppError('المباراة غير موجودة', 404);
+      return { match: matches.serialize(match), history: await matches.history(param) };
     }],
     ['POST', /^\/api\/register$/, false, async ({ req, body, ip, res }) => {
       limit(`register|${ip}`, 10, 3_600_000);
@@ -138,25 +138,25 @@ export function createApp(db) {
       const session = await auth.login(body);
       return signedIn(req, res, session);
     }],
-    ['POST', /^\/api\/logout$/, false, ({ req, res }) => {
-      auth.logout(tokenOf(req));
+    ['POST', /^\/api\/logout$/, false, async ({ req, res }) => {
+      await auth.logout(tokenOf(req));
       setCookie(res, '', 0);
       return { ok: true };
     }],
-    ['GET', /^\/api\/bets$/, true, ({ user }) => ({ bets: betting.forUser(user.id) })],
-    ['POST', /^\/api\/bets$/, true, ({ user, body }) => {
+    ['GET', /^\/api\/bets$/, true, async ({ user }) => ({ bets: await betting.forUser(user.id) })],
+    ['POST', /^\/api\/bets$/, true, async ({ user, body }) => {
       limit(`bet|${user.id}`, 40, 60_000);
-      return { ...betting.place(user.id, body), user: auth.userById(user.id) };
+      return { ...(await betting.place(user.id, body)), user: await auth.userById(user.id) };
     }],
-    ['GET', /^\/api\/wallet$/, true, ({ user }) => ({ transactions: wallet.history(user.id) })],
-    ['POST', /^\/api\/wallet\/refill$/, true, ({ user }) => ({ balance: wallet.refill(user.id) })],
+    ['GET', /^\/api\/wallet$/, true, async ({ user }) => ({ transactions: await wallet.history(user.id) })],
+    ['POST', /^\/api\/wallet\/refill$/, true, async ({ user }) => ({ balance: await wallet.refill(user.id) })],
     ['POST', /^\/api\/games\/(\w+)$/, true, ({ user, body, param }) => {
       limit(`game|${user.id}`, 60, 60_000);
       return games.play(user.id, param, body);
     }],
     ['GET', /^\/api\/referrals$/, true, ({ user }) => referrals.dashboard(user.id)],
     ['POST', /^\/api\/referrals\/claim$/, true, ({ user }) => referrals.claim(user.id)],
-    ['POST', /^\/api\/referrals\/code$/, true, ({ user, body }) => ({ code: referrals.customizeCode(user.id, body.code) })],
+    ['POST', /^\/api\/referrals\/code$/, true, async ({ user, body }) => ({ code: await referrals.customizeCode(user.id, body.code) })],
   ];
 
   async function api(req, res, path) {
@@ -167,7 +167,7 @@ export function createApp(db) {
       if (method !== req.method) { methodMismatch = true; continue; }
       // A custom header forces a CORS preflight, approved only for ALLOWED_ORIGINS: blocks CSRF.
       if (method === 'POST' && req.headers['x-requested-with'] !== 'hadafbet') throw new AppError('طلب غير صالح', 403);
-      const user = auth.userFor(tokenOf(req));
+      const user = await auth.userFor(tokenOf(req));
       if (needsUser && !user) throw new AppError('سجّل الدخول أولًا', 401);
       const body = method === 'POST' ? await readBody(req) : null;
       return json(res, 200, await handler({ req, res, user, body, ip: clientIp(req), param: match[1] }));
@@ -175,10 +175,12 @@ export function createApp(db) {
     throw new AppError('غير موجود', methodMismatch ? 405 : 404);
   }
 
-  function stream(req, res, ticket) {
+  async function stream(req, res, ticket) {
+    const userId = ticket ? redeemTicket(ticket) : (await auth.userFor(tokenOf(req)))?.id;
+    if (res.destroyed) return;
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
     res.write('retry: 3000\n\n');
-    const client = { res, userId: ticket ? redeemTicket(ticket) : auth.userFor(tokenOf(req))?.id };
+    const client = { res, userId };
     clients.add(client);
     res.on('close', () => clients.delete(client));
   }
@@ -225,13 +227,13 @@ export function createApp(db) {
           }
         }
       }
-      if (path === '/api/stream' && req.method === 'GET') return stream(req, res, url.searchParams.get('ticket'));
+      if (path === '/api/stream' && req.method === 'GET') return await stream(req, res, url.searchParams.get('ticket'));
       if (path.startsWith('/api/')) return await api(req, res, path);
       const invite = /^\/r\/([A-Za-z0-9]{4,12})$/.exec(path);
       if (invite) {
         const ip = clientIp(req);
         limit(`invite|${ip}`, 60, 60_000);
-        const known = referrals.trackClick(invite[1], ip);
+        const known = await referrals.trackClick(invite[1], ip);
         res.writeHead(302, { Location: known ? `/register.html?ref=${invite[1].toUpperCase()}` : '/register.html', 'Cache-Control': 'no-store' });
         return res.end();
       }

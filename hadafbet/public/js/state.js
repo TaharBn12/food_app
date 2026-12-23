@@ -1,27 +1,42 @@
 export const state = {
   user: null,
   matches: new Map(),
-  provider: { simulated: false },
+  provider: {},
   rules: {},
 };
 
 export const SPORTS = { football: 'كرة القدم', basketball: 'كرة السلة', handball: 'كرة اليد', other: 'رياضات أخرى' };
 
+/** Shown first and in this order; every other competition keeps its original name. */
+const LEAGUES = {
+  'FIFA World Cup': 'كأس العالم', 'UEFA Champions League': 'دوري أبطال أوروبا', 'English Premier League': 'الدوري الإنجليزي الممتاز',
+  'Spanish LALIGA': 'الدوري الإسباني', 'Spanish La Liga': 'الدوري الإسباني', 'Italian Serie A': 'الدوري الإيطالي', 'German Bundesliga': 'الدوري الألماني',
+  'French Ligue 1': 'الدوري الفرنسي', 'Africa Cup of Nations': 'كأس أمم أفريقيا', 'Algerian Ligue 1': 'الدوري الجزائري', 'UEFA Europa League': 'الدوري الأوروبي',
+  'UEFA Conference League': 'دوري المؤتمر الأوروبي', 'CAF Champions League': 'دوري أبطال أفريقيا', 'Saudi Pro League': 'الدوري السعودي', NBA: 'NBA',
+  'Portuguese Primeira Liga': 'الدوري البرتغالي', 'Dutch Eredivisie': 'الدوري الهولندي', 'Turkish Super Lig': 'الدوري التركي', 'Belgian Pro League': 'الدوري البلجيكي',
+  'Scottish Premiership': 'الدوري الاسكتلندي', 'Greek Super League': 'الدوري اليوناني', 'EFL Championship': 'دوري البطولة الإنجليزية',
+  'English FA Cup': 'كأس الاتحاد الإنجليزي', 'English Carabao Cup': 'كأس الرابطة الإنجليزية', 'Spanish Copa del Rey': 'كأس ملك إسبانيا', 'Coppa Italia': 'كأس إيطاليا',
+  'French Coupe de France': 'كأس فرنسا', 'EFL League One': 'الدرجة الأولى الإنجليزية', 'EFL League Two': 'الدرجة الثانية الإنجليزية',
+};
+const ORDER = Object.keys(LEAGUES);
+export const leagueName = (league) => LEAGUES[league] ?? (league === 'Club Friendly' ? 'مباريات ودية' : league);
+export const leagueRank = (league) => { const i = ORDER.indexOf(league); return i < 0 ? (league === 'Club Friendly' ? 999 : 500) : i; };
+
 export const MARKETS = {
   h2h: { name: 'نتيجة المباراة', options: ['home', 'draw', 'away'] },
-  dc: { name: 'فرصة مزدوجة', options: ['1X', '12', 'X2'] },
   totals: { name: 'مجموع الأهداف', options: ['over', 'under'] },
-  btts: { name: 'كلا الفريقين يسجل', options: ['yes', 'no'] },
+  spread: { name: 'هانديكاب', options: ['home', 'away'] },
 };
 export const marketName = (market, sport) =>
   market === 'totals' && sport !== 'football' && sport !== 'handball' ? 'مجموع النقاط' : MARKETS[market]?.name ?? market;
 
+export const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+
 export function selectionName(market, selection, line, match) {
   return {
     h2h: { home: `فوز ${match.home}`, draw: 'تعادل', away: `فوز ${match.away}` },
-    dc: { '1X': `${match.home} أو تعادل`, 12: `${match.home} أو ${match.away}`, X2: `${match.away} أو تعادل` },
     totals: { over: `أكثر من ${line}`, under: `أقل من ${line}` },
-    btts: { yes: 'نعم', no: 'لا' },
+    spread: { home: `${match.home} (\u2066${signed(line)}\u2069)`, away: `${match.away} (\u2066${signed(-line)}\u2069)` },
   }[market]?.[selection] ?? selection;
 }
 

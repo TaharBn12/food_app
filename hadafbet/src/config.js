@@ -8,9 +8,9 @@ const num = (key, fallback) => {
 
 export const config = {
   port: num('PORT', 3000),
-  dbPath: env.DB_PATH || './data/hadafbet.db',
-  provider: env.PROVIDER || 'simulator',
-  simSecondsPerMinute: Math.max(0.1, num('SIM_SECONDS_PER_MINUTE', 4)),
+  // Without DATABASE_URL a local folder is used; it needs the development packages.
+  database: env.DATABASE_URL || './data/pg',
+  provider: env.PROVIDER || 'espn',
   oddsApi: {
     key: env.ODDS_API_KEY || '',
     sports: (env.ODDS_SPORTS || 'soccer_epl').split(',').map((s) => s.trim()).filter(Boolean),

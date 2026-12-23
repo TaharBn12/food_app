@@ -9,13 +9,12 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
     const changed = [];
     const selections = input.map((raw) => {
       const { matchId, market, selection } = raw ?? {};
-      const row = typeof matchId === 'string' ? matches.find(matchId) : undefined;
-      if (!row) throw new AppError('إحدى المباريات لم تعد متاحة', 409, { matchId });
-      const offers = JSON.parse(row.markets);
-      const group = Object.hasOwn(offers, market) ? offers[market] : null;
+      const match = typeof matchId === 'string' ? matches.find(matchId) : undefined;
+      if (!match) throw new AppError('إحدى المباريات لم تعد متاحة', 409, { matchId });
+      const group = Object.hasOwn(match.markets, market) ? match.markets[market] : null;
       const price = group && selection !== 'line' && Object.hasOwn(group, selection) ? group[selection] : null;
-      if (!matches.isOpen(row) || !price) {
-        throw new AppError(`التوقع مغلق حاليًا على ${row.home} - ${row.away}`, 409, { matchId });
+      if (!matches.isOpen(match) || !price) {
+        throw new AppError(`التوقع مغلق حاليًا على ${match.home} - ${match.away}`, 409, { matchId });
       }
       const offeredLine = group.line ?? null;
       if (price !== Number(raw.odds) || offeredLine !== (raw.line ?? null)) {
@@ -29,13 +28,14 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
   }
 
   /** mode "single" places one bet per selection; "multi" combines them into one. */
-  function place(userId, body) {
+  async function place(userId, body) {
     const stake = parseStake(body.stake);
     const requestId = String(body.requestId ?? '');
     if (!/^[\w-]{8,64}$/.test(requestId)) throw new AppError('طلب غير صالح');
 
-    return db.tx(() => {
-      const repeated = db.get('SELECT id FROM bets WHERE user_id = ? AND request_id = ?', userId, `${requestId}:0`);
+    return db.tx(async () => {
+      await db.get('SELECT id FROM users WHERE id = $1 FOR UPDATE', userId); // one bet at a time per player
+      const repeated = await db.get('SELECT id FROM bets WHERE user_id = $1 AND request_id = $2', userId, `${requestId}:0`);
       if (repeated) return { repeated: true };
 
       const { selections, changed } = resolveSelections(body.selections);
@@ -49,59 +49,65 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
       if (multi && new Set(selections.map((s) => s.matchId)).size !== selections.length) {
         throw new AppError('لا يمكن جمع اختيارين من المباراة نفسها في قسيمة مجمعة');
       }
-      const betIds = (multi ? [selections] : selections.map((s) => [s])).map((group, i) => {
+      const betIds = [];
+      for (const [i, group] of (multi ? [selections] : selections.map((s) => [s])).entries()) {
         const odds = combinedOdds(group);
-        const { lastInsertRowid } = db.run(
-          'INSERT INTO bets (user_id, request_id, stake, odds, created_at) VALUES (?,?,?,?,?)',
+        const { id: betId } = await db.get(
+          'INSERT INTO bets (user_id, request_id, stake, odds, created_at) VALUES ($1,$2,$3,$4,$5) RETURNING id',
           userId, `${requestId}:${i}`, stake, odds, Date.now(),
         );
-        const betId = Number(lastInsertRowid);
         for (const s of group) {
-          db.run('INSERT INTO bet_selections (bet_id, match_id, market, selection, line, odds) VALUES (?,?,?,?,?,?)',
+          await db.run('INSERT INTO bet_selections (bet_id, match_id, market, selection, line, odds) VALUES ($1,$2,$3,$4,$5,$6)',
             betId, s.matchId, s.market, s.selection, s.line, s.odds);
         }
-        wallet.move(userId, -stake, 'bet', `bet:${betId}`);
-        return betId;
-      });
+        await wallet.move(userId, -stake, 'bet', `bet:${betId}`);
+        betIds.push(betId);
+      }
       return { betIds };
     });
   }
 
-  function settleBet(betId) {
-    const bet = db.get("SELECT * FROM bets WHERE id = ? AND status = 'open'", betId);
+  async function settleBet(betId) {
+    const bet = await db.get("SELECT * FROM bets WHERE id = $1 AND status = 'open' FOR UPDATE", betId);
     if (!bet) return;
-    const legs = db.all('SELECT odds, result FROM bet_selections WHERE bet_id = ?', betId);
+    const legs = await db.all('SELECT odds, result FROM bet_selections WHERE bet_id = $1', betId);
     const outcome = settlement(bet, legs);
     if (!outcome) return;
     const { status, payout } = outcome;
 
-    db.run('UPDATE bets SET status = ?, payout = ?, settled_at = ? WHERE id = ?', status, payout, Date.now(), betId);
-    if (payout) wallet.move(bet.user_id, payout, status === 'void' ? 'bet_void' : 'bet_win', `bet:${betId}`);
-    if (status !== 'void') referrals.onWager(bet.user_id, bet.stake, 'bet', betId);
-    notify(bet.user_id, { betId, status, payout });
+    await db.run('UPDATE bets SET status = $1, payout = $2, settled_at = $3 WHERE id = $4', status, payout, Date.now(), betId);
+    if (payout) await wallet.move(bet.user_id, payout, status === 'void' ? 'bet_void' : 'bet_win', `bet:${betId}`);
+    if (status !== 'void') await referrals.onWager(bet.user_id, bet.stake, 'bet', betId);
+    db.afterCommit(() => notify(bet.user_id, { betId, status, payout }));
   }
 
   function settleMatch({ id, status, home, away }) {
-    db.tx(() => {
-      const open = db.all("SELECT * FROM bet_selections WHERE match_id = ? AND result = 'open'", id);
+    return db.tx(async () => {
+      const open = await db.all("SELECT * FROM bet_selections WHERE match_id = $1 AND result = 'open'", id);
       const noResult = status === 'cancelled' || home == null || away == null;
       for (const s of open) {
-        db.run('UPDATE bet_selections SET result = ? WHERE id = ?', noResult ? 'void' : gradeSelection(s, home, away), s.id);
+        await db.run('UPDATE bet_selections SET result = $1 WHERE id = $2', noResult ? 'void' : gradeSelection(s, home, away), s.id);
       }
-      for (const betId of new Set(open.map((s) => s.bet_id))) settleBet(betId);
+      for (const betId of new Set(open.map((s) => s.bet_id))) await settleBet(betId);
     });
   }
 
-  function forUser(userId) {
-    const bets = db.all('SELECT id, stake, odds, status, payout, created_at, settled_at FROM bets WHERE user_id = ? ORDER BY id DESC LIMIT 100', userId);
-    return bets.map((bet) => ({
-      ...bet,
-      selections: db.all(
-        `SELECT s.match_id, s.market, s.selection, s.line, s.odds, s.result, m.home, m.away, m.league, m.sport,
-                m.status AS match_status, m.home_score, m.away_score
-         FROM bet_selections s JOIN matches m ON m.id = s.match_id WHERE s.bet_id = ? ORDER BY s.id`, bet.id),
-    }));
+  /** Settles bets left open if the server stopped between a result and its payout. */
+  async function sweep() {
+    const late = await db.all(
+      `SELECT DISTINCT m.id, m.status, m.home_score AS home, m.away_score AS away FROM bet_selections s JOIN matches m ON m.id = s.match_id
+       WHERE s.result = 'open' AND m.status IN ('finished','cancelled')`);
+    for (const match of late) await settleMatch(match);
   }
 
-  return { place, settleMatch, forUser };
+  async function forUser(userId) {
+    const bets = await db.all('SELECT id, stake, odds, status, payout, created_at, settled_at FROM bets WHERE user_id = $1 ORDER BY id DESC LIMIT 100', userId);
+    const legs = await db.all(
+      `SELECT s.bet_id, s.match_id, s.market, s.selection, s.line, s.odds, s.result, m.home, m.away, m.home_logo, m.away_logo,
+              m.league, m.sport, m.status AS match_status, m.home_score, m.away_score
+       FROM bet_selections s JOIN matches m ON m.id = s.match_id WHERE s.bet_id = ANY($1::bigint[]) ORDER BY s.id`, bets.map((b) => b.id));
+    return bets.map((bet) => ({ ...bet, selections: legs.filter((l) => l.bet_id === bet.id) }));
+  }
+
+  return { place, settleMatch, sweep, forUser };
 }

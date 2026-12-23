@@ -1,6 +1,21 @@
 import { $$, dayKey, dayName, groupBy, html, price, time } from './util.js';
-import { selectionName, state } from './state.js';
+import { leagueName, leagueRank, selectionName, signed, state } from './state.js';
 import { isPicked } from './slip.js';
+
+/** Club badge at a small size, or the club's first letter where there is none. */
+export function badge(name, logo) {
+  if (!logo) return html`<span class="crest none" aria-hidden="true">${[...name][0]}</span>`;
+  const small = logo.replace('https://a.espncdn.com/i/', 'https://a.espncdn.com/combiner/i?img=/i/') + '&w=96&h=96';
+  return html`<img class="crest" src="${logo.includes('/i/teamlogos/') ? small : logo}" data-full="${logo}" data-letter="${[...name][0]}" alt="" width="20" height="20" loading="lazy" decoding="async">`;
+}
+document.addEventListener('error', ({ target }) => {
+  if (!target.matches?.('img.crest')) return;
+  const { full, letter } = target.dataset;
+  if (full && target.src !== full) { target.src = full; return; }
+  const none = Object.assign(document.createElement('span'), { className: 'crest none', textContent: letter });
+  none.setAttribute('aria-hidden', 'true');
+  target.replaceWith(none);
+}, true); // load errors do not bubble
 
 export const minuteText = (m) => (m.minute === null ? 'مباشر' : m.sport === 'football' && m.minute > 90 ? `90+${m.minute - 90}'` : `${m.minute}'`);
 
@@ -15,38 +30,51 @@ export function oddButton(m, market, selection, label) {
 // Columns of the odds table; "more" columns are hidden on narrow screens.
 const COLUMNS = [
   ['h2h', 'home', '1'], ['h2h', 'draw', 'X'], ['h2h', 'away', '2'],
-  ['dc', '1X', '1X'], ['dc', '12', '12'], ['dc', 'X2', '2X'],
   ['totals', 'over', 'أكثر'], ['totals', 'line', 'المجموع'], ['totals', 'under', 'أقل'],
+  ['spread', 'home', 'هاند. 1'], ['spread', 'line', 'الفارق'], ['spread', 'away', 'هاند. 2'],
 ];
 const cell = (m, [market, selection, label], i) => {
   const group = m.markets[market];
   const more = i > 2 ? 'more' : '';
-  if (selection === 'line') return html`<span class="line ${more}">${group?.line}</span>`;
+  if (selection === 'line') return html`<span class="line ${more}">${market === 'spread' && group ? html`<bdi dir="ltr">${signed(group.line)}</bdi>` : group?.line}</span>`;
   // A market this sport does not have leaves an empty cell; a suspended one shows a dash.
   if (!group || !(selection in group)) return html`<span class="${more}"></span>`;
   return more ? html`<span class="more">${oddButton(m, market, selection, label)}</span>` : oddButton(m, market, selection, label);
 };
 
 function row(m) {
-  const sides = [['home', m.home, m.homeScore, m.awayScore], ['away', m.away, m.awayScore, m.homeScore]];
+  const sides = [['home', m.home, m.homeScore, m.awayScore, m.homeLogo], ['away', m.away, m.awayScore, m.homeScore, m.awayLogo]];
   return html`<article class="match ${m.status}" data-row="${m.id}">
     <div class="when">${m.status === 'live'
-      ? html`<bdi class="live-min" data-f="minute">${minuteText(m)}</bdi><span data-f="detail">${m.detail}</span>`
+      ? html`<bdi dir="ltr" class="live-min" data-f="minute">${minuteText(m)}</bdi><span data-f="detail">${m.detail}</span>`
       : m.status === 'finished' ? html`<b>انتهت</b><span>${time(m.startsAt)}</span>` : html`<b>${time(m.startsAt)}</b>`}</div>
     <a class="teams" href="match.html?id=${m.id}">
-      ${sides.map(([side, name, score, other]) => html`<span class="team ${m.status === 'finished' && score > other && 'winner'}">
-        <span class="name">${name}</span>${m.status !== 'upcoming' && html`<b data-f="${side}">${score ?? '-'}</b>`}</span>`)}
+      ${sides.map(([side, name, score, other, logo]) => html`<span class="team ${m.status === 'finished' && score > other && 'winner'}">
+        ${badge(name, logo)}<span class="name"><bdi>${name}</bdi></span>${m.status !== 'upcoming' && html`<b data-f="${side}">${score ?? '-'}</b>`}</span>`)}
     </a>
     ${m.status !== 'finished' && COLUMNS.map((column, i) => cell(m, column, i))}
   </article>`;
 }
 
-export const byLeague = (matches) => [...groupBy(matches, (m) => m.league)].map(([league, list]) => html`<section class="league">
-  <header class="match-head ${list[0].status === 'finished' && 'finished'}"><h3>${league}</h3>
+export const byLeague = (matches) => [...groupBy(matches, (m) => m.league)].sort((a, b) => leagueRank(a[0]) - leagueRank(b[0])).map(([league, list]) => html`<section class="league">
+  <header class="match-head ${list[0].status === 'finished' && 'finished'}"><h3><bdi>${leagueName(league)}</bdi></h3>
     ${list[0].status !== 'finished' && COLUMNS.map(([, , label], i) => html`<span class="${i > 2 && 'more'}">${label}</span>`)}</header>
   ${list.map(row)}</section>`);
 export const byDay = (matches) => [...groupBy(matches, (m) => dayKey(m.startsAt)).values()].map((list) => html`
   <h2 class="day">${dayName(list[0].startsAt)}</h2>${byLeague(list)}`);
+/** Cards for the most followed matches: live first, then by competition and time. */
+export function topMatches(matches) {
+  const live = (m) => (m.status === 'live' ? 0 : 1);
+  const list = matches.filter((m) => m.markets.h2h).sort((a, b) => leagueRank(a.league) - leagueRank(b.league) || live(a) - live(b) || a.startsAt - b.startsAt).slice(0, 8);
+  if (!list.length) return null;
+  const side = (name, logo) => html`<span class="top-team">${badge(name, logo)}<bdi>${name}</bdi></span>`;
+  return html`<section class="top-matches" aria-label="أبرز المباريات" tabindex="0">${list.map((m) => html`<article class="top-match" data-row="${m.id}">
+    <a href="match.html?id=${m.id}"><span class="top-league"><bdi>${leagueName(m.league)}</bdi></span>
+      ${side(m.home, m.homeLogo)}<span class="top-mid">${m.status === 'live'
+        ? html`<b dir="rtl"><span data-f="home">${m.homeScore ?? '-'}</span> : <span data-f="away">${m.awayScore ?? '-'}</span></b><bdi dir="ltr" class="live-min" data-f="minute">${minuteText(m)}</bdi>`
+        : html`<b>${time(m.startsAt)}</b><span>${dayName(m.startsAt)}</span>`}</span>${side(m.away, m.awayLogo)}</a>
+    <div class="top-odds">${COLUMNS.slice(0, 3).filter(([, s]) => s in m.markets.h2h).map(([market, s, label]) => oddButton(m, market, s, label))}</div></article>`)}</section>`;
+}
 export const listOr = (list, show, text) => (list.length ? show(list) : html`<p class="empty box">${text}</p>`);
 
 /* ---------- odds chart ---------- */

@@ -1,10 +1,10 @@
 import { $, html } from '../util.js';
-import { SPORTS, byStatus } from '../state.js';
+import { SPORTS, byStatus, leagueName } from '../state.js';
 import { byDay, byLeague, listOr } from '../matches.js';
 import { params, start } from '../shell.js';
 
 const filter = { sport: params.get('sport'), league: params.get('league') };
-const title = filter.league ?? SPORTS[filter.sport] ?? 'كل الرياضات';
+const title = (filter.league && leagueName(filter.league)) ?? SPORTS[filter.sport] ?? 'كل الرياضات';
 $('h1').textContent = title;
 document.title = `${title} | هدف بت`;
 

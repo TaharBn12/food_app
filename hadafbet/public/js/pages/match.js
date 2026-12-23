@@ -1,6 +1,6 @@
 import { $, api, dayName, html, mount, shortDate, time } from '../util.js';
-import { MARKETS, marketName, selectionName, state } from '../state.js';
-import { SIDES, chart, minuteText, oddButton } from '../matches.js';
+import { MARKETS, leagueName, marketName, selectionName, state } from '../state.js';
+import { SIDES, badge, chart, minuteText, oddButton } from '../matches.js';
 import { params, start } from '../shell.js';
 
 const id = params.get('id') ?? '';
@@ -11,7 +11,7 @@ function score(m) {
     : html`<b data-f="home">${m.homeScore ?? '-'}</b><i>:</i><b data-f="away">${m.awayScore ?? '-'}</b>`;
 }
 function status(m) {
-  if (m.status === 'live') return html`<bdi class="live-min" data-f="minute">${minuteText(m)}</bdi> <span data-f="detail">${m.detail}</span>`;
+  if (m.status === 'live') return html`<bdi dir="ltr" class="live-min" data-f="minute">${minuteText(m)}</bdi> <span data-f="detail">${m.detail}</span>`;
   if (m.status === 'upcoming') return dayName(m.startsAt);
   if (m.status === 'finished') return html`انتهت · <bdi>${shortDate(m.startsAt)}</bdi>`;
   return 'أُلغيت المباراة وأُعيدت النقاط';
@@ -28,12 +28,13 @@ start({
   render() {
     const m = state.matches.get(id);
     return html`<section class="scoreboard" data-row="${m.id}">
-        <p>${m.league}</p>
-        <h1><span>${m.home}</span><span class="score">${score(m)}</span><span>${m.away}</span></h1>
+        <p><bdi>${leagueName(m.league)}</bdi></p>
+        <h1><span class="side">${badge(m.home, m.homeLogo)}<bdi>${m.home}</bdi></span><span class="score">${score(m)}</span><span class="side">${badge(m.away, m.awayLogo)}<bdi>${m.away}</bdi></span></h1>
         <p>${status(m)}</p>
       </section>
-      ${Object.entries(MARKETS).filter(([key]) => m.markets[key]).map(([key, { options }]) => html`<section class="panel"><h2>${marketName(key, m.sport)}</h2>
-        <div class="market">${options.filter((s) => s in m.markets[key]).map((s) => oddButton(m, key, s, selectionName(key, s, m.markets[key].line, m)))}</div></section>`)}
+      ${m.status === 'live' && html`<p class="note">بدأت المباراة، فأُغلق التوقع عليها. الأسعار المعروضة للاطلاع فقط.</p>`}
+      <div class="markets">${Object.entries(MARKETS).filter(([key]) => m.markets[key]).map(([key, { options }]) => html`<section class="panel"><h2>${marketName(key, m.sport)}</h2>
+        <div class="market">${options.filter((s) => s in m.markets[key]).map((s) => oddButton(m, key, s, selectionName(key, s, m.markets[key].line, m)))}</div></section>`)}</div>
       <section class="panel"><h2>تغيّر الأسعار</h2><div id="chart">${chart(m, history)}</div></section>`;
   },
   onMatches(changed) {

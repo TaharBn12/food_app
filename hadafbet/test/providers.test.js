@@ -1,66 +1,81 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
-import { createSimulator, drift, playMinute, priceMarkets } from '../src/providers/simulator.js';
+import { createEspn, decimal, espnDay, parseEvent } from '../src/shared/espn.js';
 import { createOddsApi, mergeFeed, normalizeOdds } from '../src/providers/the-odds-api.js';
 
-// Fixed seed: the simulator is random, and a rare unlucky run must not block a deploy.
-let seed = 19;
-Math.random = () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-};
-
 const quiet = { warn() {}, error() {} };
-const sum = (group) => Object.values(group).reduce((total, odds) => total + 1 / odds, 0);
 
-test('simulator prices carry the margin and follow the score', () => {
-  const start = priceMarkets('football', 1.4, 1.2, 0, 0, 0, 2.5);
-  assert.ok(Math.abs(sum(start.h2h) - 1.06) < 0.02);
-  const leading = priceMarkets('football', 1.4, 1.2, 60, 1, 0, 2.5);
-  assert.ok(leading.h2h.home < start.h2h.home && leading.h2h.away > start.h2h.away);
-  assert.equal(priceMarkets('football', 1.4, 1.2, 60, 2, 1, 2.5).totals.under, null); // already decided
-  assert.ok(Math.abs(sum(priceMarkets('handball', 29, 27, 0, 0, 0, 56.5).h2h) - 1.06) < 0.02);
-  assert.equal('draw' in priceMarkets('basketball', 112, 110, 0, 0, 0, 222.5).h2h, false);
+/** Same shape as a real ESPN event, reduced to the fields we read. */
+const espnEvent = ({ id = '1', date = Date.now() + 3_600_000, state = 'pre', name = 'STATUS_SCHEDULED', completed = false, score = ['0', '0'], period, clock = "0'", odds = true, details = [], timeValid = true } = {}) => ({
+  id, date: new Date(date).toISOString(),
+  competitions: [{
+    timeValid, altGameNote: 'English Premier League', details, status: { displayClock: clock, period, type: { name, state, completed } },
+    competitors: ['home', 'away'].map((homeAway, i) => ({ homeAway, score: score[i], team: { id: homeAway, displayName: homeAway, logo: `https://a.espncdn.com/${homeAway}.png` } })),
+    odds: odds ? [{
+      moneyline: { home: { open: { odds: '+125' }, close: { odds: '+120' } }, away: { close: { odds: '+225' } }, draw: { close: { odds: '+250' } } },
+      total: { over: { close: { line: 'o2.5', odds: '-115' } }, under: { close: { line: 'u2.5', odds: '-110' } } },
+      pointSpread: { home: { close: { line: '-0.5', odds: '+110' } }, away: { close: { line: '+0.5', odds: '-150' } } },
+    }] : [null],
+  }],
 });
 
-test('pre-match prices keep moving but stay near the starting price', () => {
-  const meta = { baseHome: 112, baseAway: 112, mood: 0, homeRate: 112, awayRate: 112 };
-  const seen = new Set();
-  for (let i = 0; i < 20_000; i++) {
-    drift(meta, 0.0015);
-    const { home } = priceMarkets('basketball', meta.homeRate, meta.awayRate, 0, 0, 0, 224.5).h2h;
-    seen.add(home);
-    assert.ok(home > 1.3 && home < 3.3, String(home));
-  }
-  assert.ok(seen.size > 10);
+test('ESPN: American odds, badges and markets', () => {
+  assert.deepEqual([decimal('+120'), decimal('-150'), decimal('EVEN'), decimal('OFF'), decimal(undefined)], [2.2, 1.67, 2, null, null]);
+  const m = parseEvent(espnEvent(), 'football');
+  assert.deepEqual(m.markets, { h2h: { home: 2.2, away: 3.25, draw: 3.5 }, totals: { line: 2.5, over: 1.87, under: 1.91 }, spread: { line: -0.5, home: 2.1, away: 1.67 } });
+  assert.deepEqual([m.id, m.status, m.league, m.homeLogo], ['espn-1', 'upcoming', 'English Premier League', 'https://a.espncdn.com/home.png']);
+  const quarter = espnEvent();
+  quarter.competitions[0].odds[0].total.over.close.line = 'o2.25';
+  assert.equal(parseEvent(quarter, 'football').markets.totals, undefined);
+  assert.equal(espnDay(Date.parse('2026-12-27T03:00:00Z')), '20261226');
 });
 
-test('basketball never ends level', () => {
-  for (let i = 0; i < 300; i++) {
-    const m = { sport: 'basketball', status: 'live', minute: 0, homeScore: 0, awayScore: 0, meta: { homeRate: 112, awayRate: 112, line: 224.5, end: 48, pause: 0 } };
-    while (m.status === 'live') playMinute(m);
-    assert.notEqual(m.homeScore, m.awayScore);
-  }
+test('ESPN: live, finished, postponed and extra time', () => {
+  const read = (over) => parseEvent(espnEvent(over), 'football');
+  const live = read({ state: 'in', name: 'STATUS_SECOND_HALF', period: 2, clock: "67'", score: ['2', '1'] });
+  assert.deepEqual([live.status, live.minute, live.homeScore, live.detail, live.oddsAt], ['live', 67, 2, 'الشوط الثاني', 0]);
+  const done = read({ state: 'post', name: 'STATUS_FULL_TIME', completed: true, score: ['2', '1'] });
+  assert.deepEqual([done.status, done.homeScore, done.markets], ['finished', 2, {}]);
+  assert.equal(read({ state: 'post', name: 'STATUS_POSTPONED' }).status, 'cancelled');
+  const goal = (team, value) => ({ scoringPlay: true, clock: { value }, team: { id: team } });
+  const extra = { state: 'post', name: 'STATUS_FINAL_AET', completed: true, score: ['2', '1'] };
+  const settled = read({ ...extra, details: [goal('home', 900), goal('away', 5400), goal('home', 6600)] });
+  assert.deepEqual([settled.status, settled.homeScore, settled.awayScore], ['finished', 1, 1]);
+  assert.equal(read(extra).status, 'finished'); // no goals listed before 90: 0-0
+  assert.equal(read({ ...extra, details: [goal('home', 900)] }).status, 'cancelled'); // does not add up: refund
 });
 
-test('simulator fills the board and resumes after a restart', () => {
-  const t = setup();
-  const sim = createSimulator({ secondsPerMinute: 1000, store: t.app.matches });
-  sim.start();
-  sim.stop();
-  const count = (status) => t.app.matches.list().filter((m) => m.status === status).length;
-  assert.ok(count('live') >= 5 && count('upcoming') >= 15 && count('finished') >= 5);
-  const id = t.app.matches.active('simulator').find((m) => m.status === 'live').id;
-  const minute = t.app.matches.find(id).minute;
-  const again = createSimulator({ secondsPerMinute: 1000, store: t.app.matches });
-  again.start();
-  again.stop();
-  assert.ok(t.app.matches.find(id).status === 'finished' || t.app.matches.find(id).minute >= minute);
-  for (let i = 0; i < 400; i++) again.tick(Date.now() + i * 4000);
-  assert.ok(count('live') >= 1, 'the live board never runs dry');
+test('ESPN: a bet goes from real price to payout, and betting closes at kick-off', async () => {
+  const t = await setup();
+  const user = await t.addUser();
+  let events = [espnEvent(), espnEvent({ id: '2', odds: false })];
+  const urls = [];
+  const espn = createEspn({ store: t.app.matches, daysAhead: 0, log: quiet, fetchImpl: async (url) => {
+    urls.push(url);
+    if (url.includes('basketball')) return new Response('', { status: 503 });
+    return Response.json({ events });
+  } });
+  await espn.poll();
+  assert.equal(t.app.matches.list().length, 1); // no price, not shown
+  await t.bet(user, 100, [t.pick('espn-1', 'home', 2.2)]);
+  events = [espnEvent({ date: Date.now() - 60_000, state: 'in', period: 1, clock: "1'" })];
+  await t.app.matches.upsert('espn', [parseEvent(events[0], 'football')]);
+  await assert.rejects(() => t.bet(user, 100, [t.pick('espn-1', 'home', 2.2)]), /مغلق/);
+  events = [espnEvent({ date: Date.now() - 7_200_000, state: 'post', name: 'STATUS_FULL_TIME', completed: true, score: ['1', '0'] })];
+  urls.length = 0;
+  await espn.poll();
+  assert.ok(urls.length <= 2 && urls.every((u) => u.includes('soccer'))); // only the day in play
+  assert.equal(await t.balance(user), 9900 + 220);
+});
+
+test('ESPN: points come back when a match never gets a result', async () => {
+  const t = await setup();
+  const user = await t.addUser();
+  await t.app.matches.upsert('espn', [parseEvent(espnEvent(), 'football')]);
+  await t.bet(user, 100, [t.pick('espn-1', 'home', 2.2)]);
+  await createEspn({ store: t.app.matches, daysAhead: 0, log: quiet, fetchImpl: async () => Response.json({ events: [] }) }).poll(Date.now() + 4 * 86_400_000);
+  assert.equal(await t.balance(user), 10_000);
 });
 
 const event = (over = {}) => ({
@@ -98,7 +113,7 @@ test('real feed: upcoming, live, finished, abandoned', () => {
 });
 
 test('real feed: polls, hides the key from the URL, survives a failing sport', async () => {
-  const t = setup();
+  const t = await setup();
   const urls = [];
   const soon = new Date(Date.now() + 3_600_000).toISOString();
   const api = createOddsApi({
@@ -118,10 +133,10 @@ test('real feed: polls, hides the key from the URL, survives a failing sport', a
 });
 
 test('switching provider voids open bets on the old one', async () => {
-  const t = setup();
+  const t = await setup();
   const user = await t.addUser();
-  t.put(t.match('m1'));
-  t.bet(user, 100, [t.pick('m1', 'home', 2)]);
-  t.app.matches.retireOthers('the-odds-api');
-  assert.equal(t.balance(user), 10_000);
+  await t.put(t.match('m1'));
+  await t.bet(user, 100, [t.pick('m1', 'home', 2)]);
+  await t.app.matches.retireOthers('the-odds-api');
+  assert.equal(await t.balance(user), 10_000);
 });

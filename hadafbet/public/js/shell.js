@@ -1,6 +1,6 @@
 /** Everything the pages share: header, menus, slip, live updates and form handling. */
 import { $, DEMO, REMOTE, api, groupBy, html, mount, openStream, points, showFlash, toast, visit } from './util.js';
-import { SPORTS, byStatus, state } from './state.js';
+import { SPORTS, byStatus, leagueName, leagueRank, state } from './state.js';
 import { closeSlip, initSlip, refreshSlip, renderSlip, slipActions, toggle } from './slip.js';
 import { applyMatches } from './matches.js';
 
@@ -35,8 +35,8 @@ function renderChrome() {
     </div></div>
     <nav class="menu" aria-label="الرئيسي"><div class="wrap">${NAV.map(link)}</div></nav>`);
   mount($('#notice'), html`<p>${DEMO
-    ? 'نسخة تجريبية: المباريات محاكاة ومُسرَّعة، وحسابك محفوظ في هذا المتصفح فقط. النقاط بلا قيمة مالية.'
-    : state.provider.simulated ? 'وضع تجريبي: المباريات والنتائج والأسعار محاكاة ومُسرَّعة. النقاط بلا قيمة مالية.' : 'النقاط افتراضية بلا قيمة مالية.'}</p>`);
+    ? 'المباريات والأسعار حقيقية، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
+    : 'المباريات والأسعار حقيقية، والنقاط افتراضية بلا قيمة مالية.'}</p>`);
   mount($('#tabbar'), html`${[['index', 'الرئيسية'], ['live', 'مباشر']].map(link)}
     <button data-action="slip-open">القسيمة<span class="slip-count"></span></button>
     ${[['games', 'الألعاب'], state.user ? ['bets', 'توقعاتي'] : ['register', 'حساب جديد']].map(link)}`);
@@ -52,10 +52,10 @@ function renderSidebar() {
   mount($('#sidebar'), html`<h2>الرياضات</h2>
     ${[...groupBy(open, (m) => m.sport)].sort((a, b) => b[1].length - a[1].length).map(([key, list]) => html`
       ${item(sport === key && !league, `sport.html?sport=${key}`, html`${icon(key)}${SPORTS[key]}`, list.length, 'side-sport')}
-      ${[...groupBy(list, (m) => m.league)].map(([name, l]) => item(league === name, `sport.html?sport=${key}&league=${encodeURIComponent(name)}`, name, l.length))}`)}`);
+      ${[...groupBy(list, (m) => m.league)].sort((a, b) => leagueRank(a[0]) - leagueRank(b[0]) || b[1].length - a[1].length).map(([name, l]) => item(league === name, `sport.html?sport=${key}&league=${encodeURIComponent(name)}`, html`<bdi>${leagueName(name)}</bdi>`, l.length))}`)}`);
 }
 
-function draw() {
+export function draw() {
   if (page.render) mount($('#content'), page.render(data));
   page.after?.(data);
 }
