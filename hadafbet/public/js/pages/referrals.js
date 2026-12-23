@@ -11,7 +11,7 @@ function inviteBox(d) {
   const url = encodeURIComponent(link);
   return html`<section class="invite">
     <div><h2>ادعُ أصدقاءك واربح من نشاطهم</h2>
-      <p>صديقك يأخذ ${points(d.rules.inviteeBonus)} نقطة عند التسجيل. وأنت تأخذ ${points(d.rules.referrerBonus)} عندما يصل مجموع لعبه إلى ${points(d.rules.qualifyWager)}، ثم عمولة على كل توقع يُحسم.</p></div>
+      <p>صديقك يأخذ ${points(d.rules.inviteeBonus)} نقطة عند التسجيل. وأنت تأخذ ${points(d.rules.referrerBonus)} عندما يصل مجموع لعبه إلى ${points(d.rules.qualifyWager)}${d.rules.confirmEmail && ' ويؤكد بريده'}، ثم عمولة على كل توقع يُحسم.</p></div>
     <div class="invite-link"><input id="ref-link" readonly dir="ltr" value="${link}" aria-label="رابط الدعوة"><button class="btn accent" data-action="copy" data-copy="${link}">نسخ الرابط</button></div>
     <p class="share"><span>الرمز: <button class="code" data-action="copy" data-copy="${d.code}" title="نسخ الرمز">${d.code}</button></span>
       <a href="https://wa.me/?text=${text}%20${url}" target="_blank" rel="noopener">واتساب</a>

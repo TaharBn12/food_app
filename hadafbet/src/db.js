@@ -22,6 +22,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(lower(username));
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(lower(email));
 CREATE UNIQUE INDEX IF NOT EXISTS users_code ON users(lower(referral_code));
 CREATE INDEX IF NOT EXISTS users_referred_by ON users(referred_by);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_at BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at BIGINT;
+
+CREATE TABLE IF NOT EXISTS email_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('verify','reset')),
+  email TEXT NOT NULL,
+  expires_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,

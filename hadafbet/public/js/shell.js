@@ -25,18 +25,19 @@ let data = null;
 
 const link = ([name, label]) => html`<a href="${name}.html" ${(PAGE === name || page.parent === name) && html`aria-current="page"`}>${label}</a>`;
 
-function renderChrome() {
+export function renderChrome() {
   mount($('#header'), html`<div class="top"><div class="wrap">
       <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="32" height="32"><span>هدف<b>بت</b></span></a>
       <div class="account">${state.user
         ? html`<a class="balance" href="wallet.html" title="المحفظة"><span id="balance">${points(state.user.balance)}</span> نقطة</a>
-          <a class="wide-only" href="bets.html">توقعاتي</a><button class="link" data-action="logout">خروج</button>`
+          <a class="wide-only" href="bets.html">توقعاتي</a>${state.user.admin && html`<a href="admin.html">الإدارة</a>`}<a href="account.html">حسابي</a><button class="link wide-only" data-action="logout">خروج</button>`
         : html`<a class="btn outline" href="login.html">تسجيل الدخول</a><a class="btn white" href="register.html">إنشاء حساب</a>`}</div>
     </div></div>
     <nav class="menu" aria-label="الرئيسي"><div class="wrap">${NAV.map(link)}</div></nav>`);
   mount($('#notice'), html`<p>${DEMO
     ? 'المباريات والأسعار حقيقية، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
-    : 'المباريات والأسعار حقيقية، والنقاط افتراضية بلا قيمة مالية.'}</p>`);
+    : 'المباريات والأسعار حقيقية، والنقاط افتراضية بلا قيمة مالية.'}
+    ${state.mail && state.user && !state.user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
   mount($('#tabbar'), html`${[['index', 'الرئيسية'], ['live', 'مباشر']].map(link)}
     <button data-action="slip-open">القسيمة<span class="slip-count"></span></button>
     ${[['games', 'الألعاب'], state.user ? ['bets', 'توقعاتي'] : ['register', 'حساب جديد']].map(link)}`);
@@ -126,9 +127,9 @@ async function connect(resumed = false) {
   });
 }
 
-async function loadState() {
+export async function loadState() {
   const answer = await api('state');
-  Object.assign(state, { user: answer.user, provider: answer.provider, rules: answer.rules });
+  Object.assign(state, { user: answer.user, mail: answer.mail, provider: answer.provider, rules: answer.rules });
   state.matches = new Map(answer.matches.map((m) => [m.id, m]));
 }
 

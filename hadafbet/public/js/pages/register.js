@@ -1,4 +1,5 @@
 import { $, REMOTE, api, store, visit } from '../util.js';
+import { state } from '../state.js';
 import { params, start } from '../shell.js';
 
 const INVITE_DAYS = 30;
@@ -14,6 +15,6 @@ start({
   auth: 'guest',
   async submit(form) {
     await api('register', { ...Object.fromEntries(new FormData(form)), adult: form.adult.checked });
-    visit('index.html', 'أُنشئ حسابك. رصيدك جاهز');
+    visit('index.html', state.mail ? 'أُنشئ حسابك. أرسلنا رابط تأكيد إلى بريدك' : 'أُنشئ حسابك. رصيدك جاهز');
   },
 });
