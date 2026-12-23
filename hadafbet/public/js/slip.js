@@ -1,0 +1,170 @@
+import { $, $$, api, html, mount, points, price, store, toast, uuid } from './util.js';
+import { marketName, selectionName, state } from './state.js';
+
+const saved = store.read('hb_slip', {});
+const slip = {
+  items: Array.isArray(saved.items) ? saved.items : [],
+  mode: saved.mode === 'single' ? 'single' : 'multi',
+  stake: saved.stake ?? '100',
+  accept: saved.accept ?? false,
+  busy: false,
+};
+let requestId = uuid(); // changes with the slip, so a retried request cannot bet twice
+let hooks = {};
+
+const keyOf = (s) => `${s.matchId}|${s.market}|${s.selection}`;
+export const isPicked = (matchId, market, selection) => slip.items.some((s) => keyOf(s) === `${matchId}|${market}|${selection}`);
+function save() {
+  store.write('hb_slip', { items: slip.items, mode: slip.mode, stake: slip.stake, accept: slip.accept });
+  requestId = uuid();
+}
+
+function current(item) {
+  const match = state.matches.get(item.matchId);
+  const group = match?.open ? match.markets[item.market] : null;
+  return group?.[item.selection] ? { odds: group[item.selection], line: group.line ?? null } : null;
+}
+function changed(item) {
+  const now = current(item);
+  return Boolean(now) && (now.odds !== item.odds || now.line !== item.line);
+}
+
+export function toggle(matchId, market, selection) {
+  const match = state.matches.get(matchId);
+  if (isPicked(matchId, market, selection)) {
+    slip.items = slip.items.filter((s) => keyOf(s) !== `${matchId}|${market}|${selection}`);
+  } else {
+    const group = match?.markets[market];
+    if (!match?.open || !group?.[selection]) return;
+    // One selection per match keeps the slip valid as a combined bet.
+    slip.items = slip.items.filter((s) => s.matchId !== matchId);
+    if (slip.items.length >= 12) return toast('الحد الأقصى 12 اختيارًا في القسيمة', 'bad');
+    slip.items.push({ matchId, market, selection, odds: group[selection], line: group.line ?? null, home: match.home, away: match.away, sport: match.sport });
+  }
+  save();
+  renderSlip();
+}
+
+function totals() {
+  const stake = Math.round(Number(slip.stake) * 100) || 0;
+  const single = slip.mode === 'single' || slip.items.length < 2;
+  const odds = Math.round(slip.items.reduce((t, s) => t * s.odds, 1) * 100) / 100;
+  const cap = (n) => Math.min(state.rules.maxPayout ?? Infinity, Math.floor(n + 1e-6));
+  return {
+    single, odds,
+    cost: single ? stake * slip.items.length : stake,
+    payout: single ? slip.items.reduce((t, s) => t + cap(stake * s.odds), 0) : cap(stake * odds),
+  };
+}
+
+export function renderSlip() {
+  const el = $('#slip');
+  const close = html`<button class="icon-btn slip-close" data-action="slip-close" aria-label="إغلاق القسيمة">✕</button>`;
+  if (!slip.items.length) {
+    mount(el, html`<div class="slip-head"><h2>القسيمة</h2>${close}</div>
+      <p class="empty">اضغط على سعر أي مباراة لتضيفه هنا.</p>`);
+  } else {
+    const several = slip.items.length > 1;
+    mount(el, html`
+      <div class="slip-head"><h2>القسيمة <span class="count">${slip.items.length}</span></h2>
+        <button class="link" data-action="slip-clear">مسح الكل</button>${close}</div>
+      ${several && html`<div class="segmented" role="group" aria-label="نوع القسيمة">
+        <button data-action="slip-mode" data-mode="multi" aria-pressed="${slip.mode === 'multi'}">مجمعة</button>
+        <button data-action="slip-mode" data-mode="single" aria-pressed="${slip.mode === 'single'}">فردية</button></div>`}
+      <ul class="slip-items"></ul>
+      <form class="slip-form">
+        <label for="stake">${several && slip.mode === 'single' ? 'المبلغ لكل توقع' : 'المبلغ بالنقاط'}</label>
+        <input id="stake" name="stake" type="number" inputmode="decimal" min="10" step="any" required value="${slip.stake}">
+        <div class="chips">${[50, 100, 500, 1000].map((n) => html`<button type="button" data-action="slip-stake" data-value="${n}">${n}</button>`)}</div>
+        <label class="check"><input type="checkbox" name="accept" ${slip.accept && html`checked`}> قبول تغيّر الأسعار تلقائيًا</label>
+        <div class="slip-summary"></div>
+      </form>`);
+    refreshSlip();
+  }
+  mount($('#tabbar .slip-count'), slip.items.length > 0 && html`<b>${slip.items.length}</b>`);
+  for (const button of $$('.odd[data-match]')) {
+    const picked = isPicked(button.dataset.match, button.dataset.market, button.dataset.sel);
+    button.classList.toggle('picked', picked);
+    button.setAttribute('aria-pressed', picked);
+  }
+}
+
+/** Updates prices without touching the stake field, so typing is never interrupted. */
+export function refreshSlip() {
+  const list = $('#slip .slip-items');
+  if (!list) return;
+  if (slip.accept && !slip.busy) for (const s of slip.items) Object.assign(s, current(s) ?? {});
+  mount(list, slip.items.map((s) => {
+    const now = current(s);
+    return html`<li class="${now ? '' : 'closed'}">
+      <button class="icon-btn" data-action="slip-remove" data-key="${keyOf(s)}" aria-label="حذف ${s.home} - ${s.away}">✕</button>
+      <strong>${selectionName(s.market, s.selection, now?.line ?? s.line, s)}</strong>
+      <span class="muted">${marketName(s.market, s.sport)}</span>
+      <span class="muted">${s.home} - ${s.away}</span>
+      <span class="slip-odd">${!now ? 'مغلق' : now.odds !== s.odds ? html`<s>${price(s.odds)}</s> ${price(now.odds)}` : price(s.odds)}</span></li>`;
+  }));
+  const t = totals();
+  const closed = slip.items.some((s) => !current(s));
+  const label = slip.busy ? 'جارٍ التأكيد…' : closed ? 'بعض التوقعات مغلقة' : !state.user ? 'سجّل الدخول للتوقع' : slip.items.some(changed) ? 'قبول الأسعار الجديدة' : 'تأكيد التوقع';
+  mount($('#slip .slip-summary'), html`
+    ${!t.single && html`<p><span>السعر الإجمالي</span><b>${price(t.odds)}</b></p>`}
+    <p><span>المبلغ الإجمالي</span><b>${points(t.cost)}</b></p>
+    <p class="payout"><span>العائد المحتمل</span><b>${points(t.payout)}</b></p>
+    <button class="btn primary wide" ${(slip.busy || closed) && html`disabled`}>${label}</button>`);
+}
+
+async function submit() {
+  if (slip.busy || slip.items.some((s) => !current(s))) return;
+  if (!state.user) return hooks.onLoginNeeded();
+  if (slip.items.some(changed)) {
+    for (const s of slip.items) Object.assign(s, current(s));
+    save();
+    return refreshSlip();
+  }
+  const form = $('#slip form');
+  if (!form.reportValidity()) return;
+  slip.busy = true;
+  refreshSlip();
+  try {
+    const { user } = await api('bets', {
+      requestId, mode: slip.mode, stake: Number(slip.stake), acceptChanges: slip.accept,
+      selections: slip.items.map(({ matchId, market, selection, odds, line }) => ({ matchId, market, selection, odds, line })),
+    });
+    const several = slip.items.length > 1 && slip.mode === 'single';
+    slip.items = [];
+    slip.busy = false;
+    save();
+    renderSlip();
+    closeSlip();
+    toast(several ? 'سُجلت توقعاتك' : 'سُجل توقعك', 'good');
+    hooks.onPlaced(user);
+  } catch (error) {
+    slip.busy = false;
+    refreshSlip();
+    toast(error.message, 'bad');
+    if (error.status === 401) hooks.onLoginNeeded();
+  }
+}
+
+export const closeSlip = () => document.body.classList.remove('slip-open');
+
+export const slipActions = {
+  'slip-open': () => document.body.classList.add('slip-open'),
+  'slip-close': closeSlip,
+  'slip-clear': () => { slip.items = []; save(); renderSlip(); },
+  'slip-mode': (el) => { slip.mode = el.dataset.mode; save(); renderSlip(); },
+  'slip-remove': (el) => { slip.items = slip.items.filter((s) => keyOf(s) !== el.dataset.key); save(); renderSlip(); },
+  'slip-stake': (el) => { slip.stake = el.dataset.value; $('#stake').value = slip.stake; save(); refreshSlip(); },
+};
+
+export function initSlip(callbacks) {
+  hooks = callbacks;
+  const el = $('#slip');
+  el.addEventListener('input', (event) => {
+    if (event.target.name === 'stake') slip.stake = event.target.value;
+    if (event.target.name === 'accept') slip.accept = event.target.checked;
+    save();
+    refreshSlip();
+  });
+  el.addEventListener('submit', (event) => { event.preventDefault(); submit(); });
+}

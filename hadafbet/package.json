@@ -1,0 +1,12 @@
+{
+  "name": "hadafbet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "منصة توقعات رياضية مصغرة بنقاط افتراضية",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.js\""
+  }
+}
