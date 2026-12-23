@@ -27,7 +27,7 @@ export function renderChrome() {
   const { user } = state;
   mount($('#header'), html`<div class="bar">
       <div class="account">${user
-        ? html`<a class="balance" href="wallet.html" title="المحفظة"><i aria-hidden="true">+</i><span id="balance">${points(user.balance)}</span><small>نقطة</small></a>`
+        ? html`<a class="balance" href="topup.html" title="شحن النقاط"><i aria-hidden="true">+</i><span id="balance">${points(user.balance)}</span><small>نقطة</small></a>`
         : html`<a class="btn primary" href="register.html">إنشاء حساب</a>`}</div>
       <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="30" height="30"><span>هدف<b>بت</b></span></a>
       <div class="tools">${!user && html`<a class="btn" href="login.html">دخول</a>`}${tool('upcoming.html#search', 'بحث', 'search')}
