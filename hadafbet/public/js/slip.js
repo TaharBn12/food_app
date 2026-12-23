@@ -1,6 +1,7 @@
 import { $, $$, api, html, mount, points, price, store, toast, uuid } from './util.js';
 import { marketName, selectionName, state } from './state.js';
 import { icon } from './icons.js';
+import { prefs } from './prefs.js';
 
 const saved = store.read('hb_slip', {});
 const slip = {
@@ -58,13 +59,35 @@ function totals() {
   };
 }
 
+/* ---------- share codes ---------- */
+export const slipCode = (picks) => picks.map((s) => `${s.matchId ?? s.match_id}.${s.market}.${s.selection}`).join('~');
+/** Adds the open picks of a code to the slip and returns how many were added. */
+export function loadCode(code) {
+  let added = 0;
+  for (const part of String(code).trim().split('~').slice(0, 12)) {
+    const [matchId, market, selection] = part.split('.');
+    if (isPicked(matchId, market, selection)) continue;
+    toggle(matchId, market, selection);
+    if (isPicked(matchId, market, selection)) added++;
+  }
+  return added;
+}
+
+const option = (href, sign, label, note) => html`<li><a href="${href}"><span class="disc">${icon(sign)}</span><span><strong>${label}</strong><small>${note}</small></span></a></li>`;
+const emptySlip = () => html`<p class="empty"><b>قسيمتك فارغة</b><br>اضغط على سعر أي مباراة، أو اختر:</p>
+  <ul class="slip-options">
+    ${option('upcoming.html#search', 'search', 'البحث عن مباراة', 'ابحث باسم الفريق أو البطولة')}
+    ${!state.site.hidden.includes('daily') && option('daily.html', 'stack', 'تراكمي اليوم', 'اختيارات جاهزة')}
+    ${option(state.user ? 'wallet.html' : 'register.html', 'wallet', state.user ? 'محفظتي' : 'إنشاء حساب', state.user ? `رصيدك ${points(state.user.balance)} نقطة` : '10,000 نقطة مجانية')}
+  </ul>
+  <form class="slip-load"><label for="slip-code">تحميل قسيمة برمزها</label><div><input id="slip-code" name="code" dir="ltr" autocomplete="off" required><button class="btn">تحميل</button></div></form>`;
+
 export function renderSlip() {
   const el = $('#slip');
   const close = html`<button class="icon-btn slip-close" data-action="slip-close" aria-label="إغلاق القسيمة">${icon('close')}</button>`;
   if (!slip.items.length) {
     mount(el, html`<div class="slip-head"><h2>قسيمة التوقع</h2>${close}</div>
-      <p class="empty">اضغط على سعر أي مباراة لتضيفه هنا.</p>
-      ${!state.user && html`<div class="slip-join"><p>10,000 نقطة مجانية عند التسجيل</p><a class="btn primary wide" href="register.html">إنشاء حساب</a></div>`}`);
+      ${emptySlip()}`);
   } else {
     const several = slip.items.length > 1;
     mount(el, html`
@@ -77,9 +100,11 @@ export function renderSlip() {
       <form class="slip-form">
         <label for="stake">${several && slip.mode === 'single' ? 'المبلغ لكل توقع' : 'المبلغ بالنقاط'}</label>
         <input id="stake" name="stake" type="number" inputmode="decimal" min="10" step="any" required value="${slip.stake}">
-        <div class="chips">${[50, 100, 500, 1000].map((n) => html`<button type="button" data-action="slip-stake" data-value="${n}">${n}</button>`)}</div>
+        <small class="muted">من ${points(state.rules.minStake ?? 1000)} إلى ${points(state.rules.maxStake ?? 5_000_000)} نقطة</small>
+        <div class="chips">${prefs.stakes.map((n) => html`<button type="button" data-action="slip-stake" data-value="${n}">${n}</button>`)}</div>
         <label class="check"><input type="checkbox" name="accept" ${slip.accept && html`checked`}> قبول تغيّر الأسعار تلقائيًا</label>
         <div class="slip-summary"></div>
+        <button type="button" class="link" data-action="slip-share">نسخ رمز القسيمة</button>
       </form>`);
     refreshSlip();
   }
@@ -107,12 +132,13 @@ export function refreshSlip() {
   }));
   const t = totals();
   const closed = slip.items.some((s) => !current(s));
-  const label = slip.busy ? 'جارٍ التأكيد…' : closed ? 'بعض التوقعات مغلقة' : !state.user ? 'سجّل الدخول للتوقع' : slip.items.some(changed) ? 'قبول الأسعار الجديدة' : 'تأكيد التوقع';
+  const paused = state.site.bettingOpen === false;
+  const label = paused ? 'التوقعات متوقفة مؤقتًا' : slip.busy ? 'جارٍ التأكيد…' : closed ? 'بعض التوقعات مغلقة' : !state.user ? 'سجّل الدخول للتوقع' : slip.items.some(changed) ? 'قبول الأسعار الجديدة' : 'تأكيد التوقع';
   mount($('#slip .slip-summary'), html`
     ${!t.single && html`<p><span>السعر الإجمالي</span><b>${price(t.odds)}</b></p>`}
     <p><span>المبلغ الإجمالي</span><b>${points(t.cost)}</b></p>
     <p class="payout"><span>العائد المحتمل</span><b>${points(t.payout)}</b></p>
-    <button class="btn primary wide" ${(slip.busy || closed) && html`disabled`}>${label}</button>`);
+    <button class="btn primary wide" ${(slip.busy || closed || paused) && html`disabled`}>${label}</button>`);
 }
 
 async function submit() {
@@ -153,20 +179,38 @@ export const closeSlip = () => document.body.classList.remove('slip-open');
 export const slipActions = {
   'slip-open': () => document.body.classList.add('slip-open'),
   'slip-close': closeSlip,
+  'slip-share': async () => {
+    const code = slipCode(slip.items);
+    try {
+      await navigator.clipboard.writeText(code);
+      toast('نُسخ رمز القسيمة', 'good');
+    } catch {
+      toast(code);
+    }
+  },
   'slip-clear': () => { slip.items = []; save(); renderSlip(); },
   'slip-mode': (el) => { slip.mode = el.dataset.mode; save(); renderSlip(); },
   'slip-remove': (el) => { slip.items = slip.items.filter((s) => keyOf(s) !== el.dataset.key); save(); renderSlip(); },
   'slip-stake': (el) => { slip.stake = el.dataset.value; $('#stake').value = slip.stake; save(); refreshSlip(); },
 };
 
+export const acceptsChanges = () => slip.accept;
+export function setAcceptChanges(value) { slip.accept = value; save(); }
+
 export function initSlip(callbacks) {
   hooks = callbacks;
   const el = $('#slip');
   el.addEventListener('input', (event) => {
+    if (!event.target.name || event.target.name === 'code') return;
     if (event.target.name === 'stake') slip.stake = event.target.value;
     if (event.target.name === 'accept') slip.accept = event.target.checked;
     save();
     refreshSlip();
   });
-  el.addEventListener('submit', (event) => { event.preventDefault(); submit(); });
+  el.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!event.target.matches('.slip-load')) return submit();
+    const added = loadCode(event.target.code.value);
+    toast(added ? `أُضيف ${added} إلى القسيمة` : 'لا يوجد في الرمز توقع متاح', added ? 'good' : 'bad');
+  });
 }

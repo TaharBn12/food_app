@@ -3,7 +3,16 @@ export const state = {
   matches: new Map(),
   provider: {},
   rules: {},
+  site: null,
 };
+
+/** Used until the server answers, or when it runs an older version. */
+export const SITE_DEFAULTS = {
+  announcement: '', banner: { title: 'توقّع مباريات اليوم مجانًا', text: 'سجّل وابدأ بـ 10,000 نقطة افتراضية.' }, topLeagues: [], hidden: [], disabledGames: [], daily: [],
+  bettingOpen: true, support: { email: '', telegram: '' }, info: '',
+};
+state.site = SITE_DEFAULTS;
+export const shows = (section) => !state.site.hidden.includes(section);
 
 export const SPORTS = { football: 'كرة القدم', basketball: 'كرة السلة', handball: 'كرة اليد', other: 'رياضات أخرى' };
 
@@ -20,7 +29,13 @@ const LEAGUES = {
 };
 const ORDER = Object.keys(LEAGUES);
 export const leagueName = (league) => LEAGUES[league] ?? (league === 'Club Friendly' ? 'مباريات ودية' : league);
-export const leagueRank = (league) => { const i = ORDER.indexOf(league); return i < 0 ? (league === 'Club Friendly' ? 999 : 500) : i; };
+/** The admin's competitions come first, in the admin's order. */
+export const leagueRank = (league) => {
+  const chosen = state.site.topLeagues.indexOf(league);
+  if (chosen >= 0) return chosen;
+  const i = ORDER.indexOf(league);
+  return i < 0 ? (league === 'Club Friendly' ? 999 : 500) : 100 + i;
+};
 
 export const MARKETS = {
   h2h: { name: 'نتيجة المباراة', options: ['home', 'draw', 'away'] },

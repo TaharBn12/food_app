@@ -75,7 +75,8 @@ export function createAuth(db, wallet, referrals) {
     return openSession(user.id);
   }
 
-  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified';
+  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified, u.created_at AS "createdAt", '
+    + 'u.first_name AS "firstName", u.last_name AS "lastName", u.city, (SELECT COUNT(*) FROM messages m WHERE m.id > u.read_message) AS unread';
   const present = (user) => user && { ...user, admin: isAdmin(user.username) };
   const userById = async (id) => present(await db.get(`SELECT ${PUBLIC_FIELDS} FROM users u WHERE u.id = $1`, id));
   const userFor = async (token) =>
@@ -87,5 +88,18 @@ export function createAuth(db, wallet, referrals) {
 
   const logout = (token) => token && db.run('DELETE FROM sessions WHERE token_hash = $1', sha(token));
 
-  return { register, login, openSession, logout, userFor, userById };
+  /** Sign-in history: the browser and the time only; the newest 20 are kept. */
+  async function record(userId, agent) {
+    await db.run('INSERT INTO logins (user_id, agent, at) VALUES ($1,$2,$3)', userId, String(agent ?? '').slice(0, 300), Date.now());
+    await db.run('DELETE FROM logins WHERE user_id = $1 AND id NOT IN (SELECT id FROM logins WHERE user_id = $1 ORDER BY id DESC LIMIT 20)', userId);
+  }
+  const logins = (userId) => db.all('SELECT agent, at FROM logins WHERE user_id = $1 ORDER BY id DESC', userId);
+  const endOthers = (userId, token) => db.run('DELETE FROM sessions WHERE user_id = $1 AND token_hash != $2', userId, sha(token));
+
+  async function saveProfile(userId, body) {
+    const clean = (value) => String(value ?? '').trim().slice(0, 40);
+    await db.run('UPDATE users SET first_name = $1, last_name = $2, city = $3 WHERE id = $4', clean(body.firstName), clean(body.lastName), clean(body.city), userId);
+  }
+
+  return { register, login, openSession, logout, userFor, userById, record, logins, endOthers, saveProfile };
 }

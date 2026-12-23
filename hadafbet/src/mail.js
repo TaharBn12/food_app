@@ -2,10 +2,10 @@
 const DAILY_MAX = 280; // Brevo's free plan stops at 300
 
 const wrap = (text, label, link) => `<!doctype html><html lang="ar" dir="rtl"><body style="margin:0;padding:24px;background:#f1eef0;font-family:Tahoma,Arial,sans-serif;color:#24161d">
-<div style="max-width:480px;margin:auto;padding:24px;background:#fff;border-top:4px solid #c2185b;border-radius:6px;text-align:right">
-<h1 style="margin:0 0 12px;font-size:20px;color:#8a0f41">هدف بت</h1>
+<div style="max-width:480px;margin:auto;padding:24px;background:#fff;border-top:4px solid #eab02c;border-radius:6px;text-align:right">
+<h1 style="margin:0 0 12px;font-size:20px;color:#1f2d3d">هدف بت</h1>
 ${text.map((line) => `<p style="line-height:1.8">${line}</p>`).join('')}
-<p><a href="${link}" style="display:inline-block;padding:10px 24px;background:#c2185b;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold">${label}</a></p>
+<p><a href="${link}" style="display:inline-block;padding:10px 24px;background:#eab02c;color:#241a00;text-decoration:none;border-radius:4px;font-weight:bold">${label}</a></p>
 <p style="font-size:13px;color:#6b5a62">إن لم يعمل الزر فانسخ هذا الرابط:<br><a href="${link}" dir="ltr" style="word-break:break-all">${link}</a></p>
 </div></body></html>`;
 

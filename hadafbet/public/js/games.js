@@ -7,7 +7,7 @@ const GAMES = {
   dice: { name: 'النرد', text: 'حدد نسبة فوزك بنفسك', go: 'ارمِ النرد' },
   penalty: { name: 'ضربة جزاء', text: 'سدد بعيدًا عن الحارس', go: 'سدد' },
 };
-export const gameCards = () => html`<div class="games">${Object.entries(GAMES).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
+export const gameCards = () => html`<div class="games">${Object.entries(GAMES).filter(([id]) => !state.site.disabledGames.includes(id)).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
   <img src="img/${id}.webp" alt="" width="420" height="420"><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;
 
 const CORNERS = { right: 'اليمين', center: 'الوسط', left: 'اليسار' };
@@ -23,6 +23,7 @@ const stages = {
 
 function gameView(id) {
   const g = GAMES[id];
+  if (state.site.disabledGames.includes(id)) return html`<p class="empty box">هذه اللعبة متوقفة مؤقتًا.</p>`;
   return html`<form class="panel game" data-form="game" data-game="${id}">${stages[id]}
       <p id="result" role="status">${g.text}</p>
       <label for="game-stake">المبلغ بالنقاط</label>

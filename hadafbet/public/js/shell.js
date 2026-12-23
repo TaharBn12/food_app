@@ -1,6 +1,6 @@
 /** Everything the pages share: header, menus, slip, live updates and form handling. */
 import { $, $$, DEMO, REMOTE, api, groupBy, html, mount, openStream, points, showFlash, toast, visit } from './util.js';
-import { SPORTS, byStatus, leagueName, leagueRank, state } from './state.js';
+import { SITE_DEFAULTS, SPORTS, byStatus, leagueName, leagueRank, state } from './state.js';
 import { closeSlip, initSlip, refreshSlip, renderSlip, slipActions, toggle } from './slip.js';
 import { applyMatches } from './matches.js';
 import { icon } from './icons.js';
@@ -12,7 +12,7 @@ export const params = new URLSearchParams(location.search);
 document.body.dataset.page = PAGE;
 
 const NAV = [
-  ['index', 'الأبرز', 'top'], ['live', 'مباشر', 'live'], ['upcoming', 'القادمة', 'upcoming'],
+  ['index', 'الرئيسية', 'top'], ['live', 'مباشر', 'live'], ['upcoming', 'القادمة', 'upcoming'],
   ['results', 'النتائج', 'results'], ['games', 'الألعاب', 'games'], ['referrals', 'الإحالة', 'referrals'],
 ];
 const loginPage = `login.html?next=${encodeURIComponent(`${PAGE}.html${location.search}`)}`; // comes back here afterwards
@@ -31,13 +31,15 @@ export function renderChrome() {
         : html`<a class="btn primary" href="register.html">إنشاء حساب</a>`}</div>
       <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="30" height="30"><span>هدف<b>بت</b></span></a>
       <div class="tools">${!user && html`<a class="btn" href="login.html">دخول</a>`}${tool('upcoming.html#search', 'بحث', 'search')}
+        ${user && html`<a class="round mail" href="messages.html" aria-label="الرسائل${user.unread > 0 ? ` (${user.unread} جديدة)` : ''}" title="الرسائل">${icon('mail')}${user.unread > 0 && html`<b>${user.unread}</b>`}</a>`}
+        ${tool('settings.html', 'الإعدادات', 'gear', user ? '' : 'wide-only')}
         ${tool('favorites.html', 'المفضلة', 'star', 'wide-only')}${user && tool('bets.html', 'توقعاتي', 'clock', 'wide-only')}${tool('menu.html', 'القائمة', 'menu', 'wide-only')}</div>
       <nav class="tabs" aria-label="الرئيسي">${NAV.map(link)}</nav></div>`);
-  mount($('#notice'), html`<p>${DEMO
+  mount($('#notice'), html`${state.site.announcement && html`<p class="announce"><bdi>${state.site.announcement}</bdi></p>`}<p>${DEMO
     ? 'المباريات والأسعار حقيقية، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
     : 'المباريات والأسعار حقيقية، والنقاط افتراضية بلا قيمة مالية.'}
     ${state.mail && user && !user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
-  mount($('#tabbar'), html`${[['index', 'الأبرز', 'top'], ['favorites', 'المفضلة', 'star']].map(link)}
+  mount($('#tabbar'), html`${[['index', 'الأبرز', 'fire'], ['favorites', 'المفضلة', 'star']].map(link)}
     <button data-action="slip-open"><i>${icon('ticket')}</i><span>القسيمة</span><span class="slip-count"></span></button>
     ${[['bets', 'السجل', 'clock'], ['menu', 'القائمة', 'menu']].map(link)}`);
   const tabs = $('.tabs');
@@ -123,6 +125,20 @@ async function connect(resumed = false) {
     if (moved) rebuild();
     page.onMatches?.(changed);
   });
+  stream.addEventListener('site', (event) => {
+    state.site = { ...SITE_DEFAULTS, ...JSON.parse(event.data) };
+    renderChrome();
+    rebuild();
+  });
+  stream.addEventListener('message', async () => {
+    if (!state.user) return;
+    const answer = await api('me').catch(() => null);
+    if (!answer) return;
+    state.user = answer.user;
+    renderChrome();
+    toast('وصلتك رسالة جديدة', 'good');
+    if (PAGE === 'messages') reload();
+  });
   stream.addEventListener('settled', async (event) => {
     const { status, payout, betId } = JSON.parse(event.data);
     toast({ won: `ربح توقعك رقم ${betId}: ${points(payout)} نقطة`, lost: `خسر توقعك رقم ${betId}`, void: `أُلغي توقعك رقم ${betId} وعادت نقاطك` }[status], status === 'won' ? 'good' : '');
@@ -136,6 +152,7 @@ export async function loadState() {
   const answer = await api('state');
   Object.assign(state, { user: answer.user, mail: answer.mail, provider: answer.provider, rules: answer.rules });
   state.matches = new Map(answer.matches.map((m) => [m.id, m]));
+  state.site = { ...SITE_DEFAULTS, ...answer.site };
 }
 
 /** A free server sleeps when idle and needs about a minute to wake up. */

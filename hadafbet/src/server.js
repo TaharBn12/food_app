@@ -8,6 +8,7 @@ const db = await openDb(config.database);
 const app = createApp(db);
 app.provider = createProvider(app.matches);
 await app.matches.load();
+await app.site.load();
 await app.matches.retireOthers(app.provider.name);
 async function tidy() {
   await app.betting.sweep();

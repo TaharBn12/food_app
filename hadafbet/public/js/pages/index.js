@@ -1,5 +1,5 @@
 import { dayKey, groupBy, html } from '../util.js';
-import { byStatus, leagueName, leagueRank, state } from '../state.js';
+import { byStatus, leagueName, leagueRank, shows, state } from '../state.js';
 import { byLeague, cards, leagueRows, listOr, mostFollowed, sectionHead } from '../matches.js';
 import { icon } from '../icons.js';
 import { gameCards } from '../games.js';
@@ -18,9 +18,10 @@ start({
     const topLive = mostFollowed(live);
     const soon = mostFollowed(upcoming.filter((m) => m.startsAt < Date.now() + 4 * 86_400_000));
     return html`
-      ${!state.user && html`<section class="banner"><div><h2>توقّع مباريات اليوم مجانًا</h2>
-        <p>سجّل وابدأ بـ 10,000 نقطة افتراضية.</p><a class="btn white" href="register.html">إنشاء حساب</a></div></section>`}
-      ${gameCards()}
+      ${!state.user && html`<section class="banner"><div><h2>${state.site.banner.title}</h2>
+        <p>${state.site.banner.text}</p><a class="btn white" href="register.html">إنشاء حساب</a></div></section>`}
+      ${shows('games') && gameCards()}
+      ${shows('daily') && html`<a class="strip" href="daily.html">${icon('stack')}<span><strong>تراكمي اليوم</strong><small>اختيارات جاهزة بضغطة واحدة</small></span></a>`}
       ${events.length > 0 && html`${sectionHead('أهم البطولات')}<div class="events">${events.map(([league, list]) => html`<a class="event" href="sport.html?sport=${list[0].sport}&league=${encodeURIComponent(league)}">
         <span class="disc">${icon(list[0].sport)}</span><strong><bdi>${leagueName(league)}</bdi></strong><i aria-hidden="true"></i></a>`)}</div>`}
       ${topLive.length > 0 && html`${sectionHead('أبرز المباشر', 'رياضة', 'live.html')}${cards('أبرز المباريات المباشرة', topLive)}`}

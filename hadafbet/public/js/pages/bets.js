@@ -1,26 +1,37 @@
-import { api, html, points, shortDate } from '../util.js';
-import { marketName, selectionName } from '../state.js';
-import { badge } from '../matches.js';
-import { start } from '../shell.js';
+import { api, html, points } from '../util.js';
+import { state } from '../state.js';
+import { icon } from '../icons.js';
+import { figures, head } from '../bet-view.js';
+import { draw, start } from '../shell.js';
 
-const STATUS = { open: 'قيد الانتظار', won: 'رابح', lost: 'خاسر', void: 'مُلغى' };
+const DAY = 86_400_000;
+const PERIODS = [['7', 'أسبوع'], ['30', 'شهر'], ['', 'الكل']];
+const FILTERS = [['', 'كلها'], ['open', 'قيد الانتظار'], ['won', 'رابحة'], ['lost', 'خاسرة'], ['void', 'ملغاة']];
+let period = '30';
+let status = '';
 
-function betCard(b) {
-  const open = b.status === 'open';
-  return html`<article class="panel bet">
-    <header><strong>${b.selections.length > 1 ? `قسيمة مجمعة (${b.selections.length})` : 'توقع فردي'}</strong>
-      <span class="muted">رقم ${b.id} · <bdi>${shortDate(b.created_at)}</bdi></span><span class="badge ${b.status}">${STATUS[b.status]}</span></header>
-    <ul>${b.selections.map((s) => html`<li><a href="match.html?id=${s.match_id}">${badge(s.home, s.home_logo)}${badge(s.away, s.away_logo)} <bdi>${s.home} - ${s.away}</bdi></a>
-      <span class="muted">${marketName(s.market, s.sport)}: ${selectionName(s.market, s.selection, s.line, s)}</span>
-      <span class="mini-score">${s.home_score !== null && `${s.home_score} - ${s.away_score}`}</span>
-      <b>${s.odds.toFixed(2)}</b>${b.selections.length > 1 && html`<span class="badge ${s.result}">${STATUS[s.result]}</span>`}</li>`)}</ul>
-    <footer><span>المبلغ <b>${points(b.stake)}</b></span><span>السعر <b>${b.odds.toFixed(2)}</b></span>
-      <span>${open ? 'العائد المحتمل' : 'العائد'} <b>${points(open ? Math.floor(b.stake * b.odds + 1e-6) : b.payout)}</b></span></footer></article>`;
+const chips = (action, list, value) => html`<div class="filters swipe" role="group">${list.map(([id, name]) => html`<button data-action="${action}" data-value="${id}" aria-pressed="${id === value}">${name}</button>`)}</div>`;
+
+function view({ bets }) {
+  const inPeriod = bets.filter((b) => !period || b.created_at > Date.now() - period * DAY);
+  const shown = inPeriod.filter((b) => !status || b.status === status);
+  const sum = (list, key) => list.reduce((t, b) => t + b[key], 0);
+  const settled = shown.filter((b) => b.status !== 'open');
+  const net = sum(settled, 'payout') - sum(settled, 'stake');
+  return html`<div class="balance-head"><span class="muted">الرصيد</span><strong>${points(state.user.balance)} <small>نقطة</small></strong></div>
+    ${chips('period', PERIODS, period)}${chips('status', FILTERS, status)}
+    <section class="panel"><h2>إحصاءات الفترة</h2><p>التوقعات: <b>${shown.length}</b> · المبلغ: <b>${points(sum(shown, 'stake'))}</b> · صافي المحسومة: <b class="${net > 0 ? 'plus' : ''}" dir="ltr">${net > 0 && '+'}${points(net)}</b></p></section>
+    ${shown.length ? shown.map((b) => html`<a class="bet-card" href="bet.html?id=${b.id}"><header>${head(b)}${icon('next')}</header>${figures(b)}</a>`)
+      : html`<p class="empty box">لا توجد توقعات هنا. <a href="upcoming.html">تصفح المباريات القادمة</a></p>`}`;
 }
 
 start({
   auth: 'user',
   settles: true,
   load: () => api('bets'),
-  render: ({ bets }) => (bets.length ? html`${bets.map(betCard)}` : html`<p class="empty box">لم تسجّل أي توقع بعد. <a href="upcoming.html">تصفح المباريات القادمة</a></p>`),
+  render: view,
+  actions: {
+    period: (el) => { period = el.dataset.value; draw(); },
+    status: (el) => { status = el.dataset.value; draw(); },
+  },
 });
