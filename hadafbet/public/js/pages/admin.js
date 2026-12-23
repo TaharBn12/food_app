@@ -31,6 +31,7 @@ const usersBox = ({ users, more }) => html`<section class="panel"><h2>المست
 
 start({
   auth: 'user',
+  parent: 'menu',
   async load() {
     const [overview, list] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`)]);
     return { ...overview, ...list };

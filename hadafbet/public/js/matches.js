@@ -1,6 +1,8 @@
 import { $$, dayKey, dayName, groupBy, html, price, time } from './util.js';
 import { leagueName, leagueRank, selectionName, signed, state } from './state.js';
 import { isPicked } from './slip.js';
+import { icon } from './icons.js';
+import { star } from './fav.js';
 
 /** Club badge at a small size, or the club's first letter where there is none. */
 export function badge(name, logo) {
@@ -57,24 +59,35 @@ function row(m) {
 }
 
 export const byLeague = (matches) => [...groupBy(matches, (m) => m.league)].sort((a, b) => leagueRank(a[0]) - leagueRank(b[0])).map(([league, list]) => html`<section class="league">
-  <header class="match-head ${list[0].status === 'finished' && 'finished'}"><h3><bdi>${leagueName(league)}</bdi></h3>
+  <header class="match-head ${list[0].status === 'finished' && 'finished'}"><h3>${star('league', league, leagueName(league))}<a href="sport.html?sport=${list[0].sport}&league=${encodeURIComponent(league)}"><bdi>${leagueName(league)}</bdi></a></h3>
     ${list[0].status !== 'finished' && COLUMNS.map(([, , label], i) => html`<span class="${i > 2 && 'more'}">${label}</span>`)}</header>
   ${list.map(row)}</section>`);
 export const byDay = (matches) => [...groupBy(matches, (m) => dayKey(m.startsAt)).values()].map((list) => html`
   <h2 class="day">${dayName(list[0].startsAt)}</h2>${byLeague(list)}`);
-/** Cards for the most followed matches: live first, then by competition and time. */
-export function topMatches(matches) {
-  const live = (m) => (m.status === 'live' ? 0 : 1);
-  const list = matches.filter((m) => m.markets.h2h).sort((a, b) => leagueRank(a.league) - leagueRank(b.league) || live(a) - live(b) || a.startsAt - b.startsAt).slice(0, 8);
-  if (!list.length) return null;
-  const side = (name, logo) => html`<span class="top-team">${badge(name, logo)}<bdi>${name}</bdi></span>`;
-  return html`<section class="top-matches" aria-label="أبرز المباريات" tabindex="0">${list.map((m) => html`<article class="top-match" data-row="${m.id}">
-    <a href="match.html?id=${m.id}"><span class="top-league"><bdi>${leagueName(m.league)}</bdi></span>
-      ${side(m.home, m.homeLogo)}<span class="top-mid">${m.status === 'live'
-        ? html`<b dir="rtl"><span data-f="home">${m.homeScore ?? '-'}</span> : <span data-f="away">${m.awayScore ?? '-'}</span></b><bdi dir="ltr" class="live-min" data-f="minute">${minuteText(m)}</bdi>`
-        : html`<b>${time(m.startsAt)}</b><span>${dayName(m.startsAt)}</span>`}</span>${side(m.away, m.awayLogo)}</a>
-    <div class="top-odds">${COLUMNS.slice(0, 3).filter(([, s]) => s in m.markets.h2h).map(([market, s, label]) => oddButton(m, market, s, label))}</div></article>`)}</section>`;
+
+/* ---------- cards ---------- */
+/** The most followed matches first: by competition, then by time. */
+export const mostFollowed = (matches, count = 10) => matches.filter((m) => m.markets.h2h)
+  .sort((a, b) => leagueRank(a.league) - leagueRank(b.league) || a.startsAt - b.startsAt).slice(0, count);
+
+export function card(m) {
+  const side = (name, logo) => html`<span class="card-team">${badge(name, logo)}<bdi>${name}</bdi></span>`;
+  const h2h = m.markets.h2h;
+  return html`<article class="card" data-row="${m.id}">
+    <header>${icon(m.sport)}<a href="sport.html?sport=${m.sport}&league=${encodeURIComponent(m.league)}"><bdi>${leagueName(m.league)}</bdi></a>${star('match', m.id, `${m.home} - ${m.away}`)}</header>
+    <a class="card-main" href="match.html?id=${m.id}">${side(m.home, m.homeLogo)}
+      ${m.status === 'upcoming' ? html`<b class="card-mid">VS</b>` : html`<b class="card-mid"><span data-f="home">${m.homeScore ?? '-'}</span> : <span data-f="away">${m.awayScore ?? '-'}</span></b>`}
+      ${side(m.away, m.awayLogo)}
+      <span class="card-when">${m.status === 'live' ? html`<bdi dir="ltr" class="live-min" data-f="minute">${minuteText(m)}</bdi> <span data-f="detail">${m.detail}</span>`
+        : m.status === 'finished' ? 'انتهت' : html`${dayName(m.startsAt)} · <bdi>${time(m.startsAt)}</bdi>`}</span></a>
+    ${h2h && html`<div class="card-odds"><span>النتيجة 1X2</span>${COLUMNS.slice(0, 3).filter(([, s]) => s in h2h).map(([market, s, label]) => oddButton(m, market, s, label))}</div>`}</article>`;
 }
+export const cards = (name, list) => html`<div class="swipe cards" data-swipe="${name}" role="group" tabindex="0" aria-label="${name}">${list.map(card)}</div>`;
+
+export const sectionHead = (title, tag, href, kind = '') => html`<div class="section-head"><h2>${title}</h2>${tag && html`<span class="tag ${kind}">${tag}</span>`}${href && html`<a class="pill" href="${href}">الكل</a>`}</div>`;
+/** Rows of competitions: [name, matches]. */
+export const leagueRows = (groups) => html`<ul class="league-rows">${groups.map(([league, list]) => html`<li>
+  <a href="sport.html?sport=${list[0].sport}&league=${encodeURIComponent(league)}"><span class="disc">${icon(list[0].sport)}</span><bdi>${leagueName(league)}</bdi><b class="num">${list.length}</b></a>${star('league', league, leagueName(league))}</li>`)}</ul>`;
 export const listOr = (list, show, text) => (list.length ? show(list) : html`<p class="empty box">${text}</p>`);
 
 /* ---------- odds chart ---------- */
