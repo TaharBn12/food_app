@@ -165,3 +165,21 @@ test('ESPN: tennis sets, fights, other sports and computed prices', () => {
   assert.deepEqual([ice.id, ice.sport, ice.league, ice.meta.path], ['espn-hockey-5', 'hockey', 'National Hockey League', 'hockey/nhl']);
   assert.ok(ice.markets.h2h.home > 1 && ice.markets.h2h.home < ice.markets.h2h.away);
 });
+
+test('ESPN: big competitions show beyond the next days, under the same ids', async () => {
+  const later = new Date(Date.now() + 12 * 86_400_000).toISOString();
+  const club = (homeAway) => ({ homeAway, score: '0', team: { id: homeAway, displayName: homeAway } });
+  const event = { id: '50', date: later, season: { slug: '2026-27-laliga' }, competitions: [{ date: later, status: { type: { state: 'pre' } }, competitors: [club('home'), club('away')] }] };
+  const saved = [];
+  const asked = [];
+  const feed = createEspn({
+    store: { active: () => [], upsert: (_, list) => saved.push(...list) },
+    fetchImpl: async (url) => {
+      asked.push(url);
+      return Response.json(/esp\.1\/.*dates=\d{6}&/.test(url) ? { leagues: [{ name: 'Spanish LALIGA' }], events: [event] } : { events: [] });
+    },
+  });
+  await feed.poll();
+  assert.ok(asked.some((u) => u.includes('soccer/eng.1/')));
+  assert.deepEqual([...new Set(saved.map((m) => `${m.id} ${m.league} ${m.meta.path}`))], ['espn-50 Spanish LALIGA soccer/all']);
+});

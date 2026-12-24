@@ -32,6 +32,11 @@ export const FEEDS = [
   ...feeds('field_hockey', 'field-hockey', 'womens-college-field-hockey'),
   ...feeds('water_polo', 'water-polo', 'mens-college-water-polo womens-college-water-polo'),
 ];
+/**
+ * The big football competitions are also read a month at a time, so their next matches
+ * show during a break. `soccer/all` is only read a few days ahead.
+ */
+export const TOP_FEEDS = feeds('football', 'soccer', 'eng.1 esp.1 ita.1 ger.1 fra.1 uefa.champions uefa.europa uefa.europa.conf eng.fa eng.league_cup esp.copa_del_rey ita.coppa_italia ger.dfb_pokal fra.coupe_de_france ned.1 por.1 tur.1 ksa.1 col.1 conmebol.libertadores conmebol.sudamericana');
 /** Matches saved before each one remembered its feed. */
 const OLD_PATHS = { football: 'soccer/all', basketball: 'basketball/nba' };
 
@@ -143,9 +148,18 @@ export function parseEvent(event, sport, { path = OLD_PATHS[sport], league, game
   return match;
 }
 
+/** This month and the next, as ESPN takes them: "202612", "202701". */
+function months(now) {
+  const day = espnDay(now);
+  const year = Number(day.slice(0, 4)), month = Number(day.slice(4, 6));
+  return [day.slice(0, 6), month === 12 ? `${year + 1}01` : `${year}${String(month + 1).padStart(2, '0')}`];
+}
+
 /** All the matches of one scoreboard answer for `day`. */
 export function parseBoard(data, [sport, path], day) {
   const league = path === 'soccer/all' ? undefined : path === 'basketball/nba' ? 'NBA' : data.leagues?.[0]?.name;
+  // One football competition read by itself gives the same matches as `soccer/all`, under the same ids.
+  if (sport === 'football') path = 'soccer/all';
   return (data.events ?? []).flatMap((event) => {
     if (event.groupings) { // a tennis tournament: every draw, every round
       const name = `${data.leagues?.[0]?.abbreviation ?? ''} · ${event.name}`;
@@ -174,6 +188,11 @@ export function createEspn({ store, daysAhead = 5, fullEvery = 300_000, liveEver
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const found = parseBoard(await response.json(), feed, day);
     const known = new Set(store.active('espn').map((m) => m.id));
+    // A month ("YYYYMM") only adds what lies beyond the days read one by one.
+    if (day.length === 6) {
+      const from = espnDay(Date.now() + daysAhead * DAY);
+      return found.filter((m) => espnDay(m.startsAt) > from && (known.has(m.id) || (m.status === 'upcoming' && m.markets.h2h)));
+    }
     return found.filter((m) => m.status !== 'upcoming' || m.markets.h2h || known.has(m.id));
   }
 
@@ -185,6 +204,8 @@ export function createEspn({ store, daysAhead = 5, fullEvery = 300_000, liveEver
       // Today of every sport first, so the page fills quickly.
       for (const d of [0, ...[...Array(daysAhead).keys()].map((i) => i + 1), -1]) {
         for (const feed of FEEDS) if (!(quiet.get(feed[1]) > now)) want(feed, now + d * DAY);
+        // The big competitions come right after today.
+        if (d === 0) for (const feed of TOP_FEEDS) for (const month of months(now)) wanted.set(`${feed[1]}|${month}`, [feed, month]);
       }
     }
     const waiting = store.active('espn').filter((m) => m.startsAt <= now);
