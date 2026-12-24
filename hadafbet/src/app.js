@@ -180,6 +180,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
         limit(`leagues|${ip}`, 60, 60_000);
         await needCatalog().matches(found.sport, found.meta.slug).catch(() => {});
       }
+      if (app.provider?.enrich) await app.provider.enrich(param).catch(() => {});
       const match = matches.find(param);
       if (!match) throw new AppError('المباراة غير موجودة', 404);
       return { match: matches.serialize(match), history: await matches.history(param) };
@@ -263,6 +264,11 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     ['POST', /^\/api\/admin\/withdrawals\/(\d{1,15})$/, 'admin', async ({ param, body, user }) => {
       if (typeof body.approve !== 'boolean') throw new AppError('طلب غير صالح');
       const result = await withdrawals.review(Number(param), body.approve, body.note, user.username);
+      notifyUser(result.userId);
+      return { amount: result.amount };
+    }],
+    ['POST', /^\/api\/admin\/withdrawals\/(\d{1,15})\/pay$/, 'admin', async ({ param, user }) => {
+      const result = await withdrawals.pay(Number(param), user.username);
       notifyUser(result.userId);
       return { amount: result.amount };
     }],

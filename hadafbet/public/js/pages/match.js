@@ -7,7 +7,7 @@ import { draw, params, start } from '../shell.js';
 
 const id = params.get('id') ?? '';
 const SHORT = { home: '1', draw: 'X', away: '2' };
-const FILTERS = { all: 'كل الأسواق', h2h: 'النتيجة', double_chance: 'فرصة مزدوجة', draw_no_bet: 'تعادل لا يُحسب', btts: 'كلا الفريقين يسجل', totals: 'المجموع', spread: 'هانديكاب', chart: 'تغيّر الأسعار' };
+const FILTERS = { all: 'كل الأسواق', h2h: 'النتيجة', double_chance: 'فرصة مزدوجة', draw_no_bet: 'تعادل لا يُحسب', btts: 'كلا الفريقين يسجل', totals: 'المجموع', spread: 'هانديكاب', team_totals: 'مجموع فريق', odd_even: 'زوجي/فردي', multigoals: 'نطاق أهداف', correct_score: 'النتيجة الصحيحة', clean_sheet: 'شباك نظيفة', win_to_nil: 'فوز دون استقبال', result_btts: 'النتيجة + كلاهما', winning_margin: 'فارق الأهداف', exact_goals: 'مجموع exact', home_exact_goals: 'أهداف المضيف exact', away_exact_goals: 'أهداف الضيف exact', chart: 'تغيّر الأسعار' };
 const STATS = {
   possessionPct: 'الاستحواذ %', totalShots: 'التسديدات', shotsOnTarget: 'على المرمى', wonCorners: 'الركنيات', foulsCommitted: 'الأخطاء', yellowCards: 'بطاقات صفراء', redCards: 'بطاقات حمراء',
   fieldGoalPct: 'دقة التصويب %', threePointFieldGoalPct: 'دقة الثلاثيات %', totalRebounds: 'المتابعات', assists: 'التمريرات الحاسمة', steals: 'السرقات', turnovers: 'فقدان الكرة',
@@ -67,7 +67,8 @@ function label(m, key, side, line) {
 }
 function market(m, key) {
   const group = m.markets[key];
-  const options = MARKETS[key].options.filter((s) => s in group);
+  const baseOptions = MARKETS[key].options.length ? MARKETS[key].options : Object.keys(group ?? {});
+  const options = baseOptions.filter((s) => s in (group ?? {}));
   const open = !closed.has(key);
   return html`<section class="market-card" data-market-card="${key}">
     <h2><button class="market-title" data-action="fold" data-key="${key}" aria-expanded="${open}"><span>${marketName(key, m.sport)}</span><small>(${options.length})</small></button></h2>

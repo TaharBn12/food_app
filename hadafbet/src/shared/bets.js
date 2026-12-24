@@ -43,6 +43,58 @@ export function gradeSelection({ market, selection, line }, home, away) {
     if (home + away === line) return 'void';
     return win(home + away > line === (selection === 'over'));
   }
+  if (market === 'team_totals') {
+    const sideGoals = selection.startsWith('home') ? home : away;
+    const over = selection.endsWith('over');
+    if (sideGoals === line) return 'void';
+    return win(sideGoals > line === over);
+  }
+  if (market === 'odd_even') {
+    const total = home + away;
+    const isOdd = total % 2 !== 0;
+    return win(isOdd === (selection === 'odd'));
+  }
+  if (market === 'multigoals') {
+    const total = home + away;
+    if (selection === '0-1') return win(total <= 1);
+    if (selection === '2-3') return win(total === 2 || total === 3);
+    if (selection === '4+') return win(total >= 4);
+    return 'void';
+  }
+  if (market === 'correct_score') {
+    return win(`${home}-${away}` === selection);
+  }
+  if (market === 'clean_sheet') {
+    return win(selection === 'home' ? away === 0 : home === 0);
+  }
+  if (market === 'win_to_nil') {
+    return win(selection === 'home' ? (home > away && away === 0) : (away > home && home === 0));
+  }
+  if (market === 'result_btts') {
+    const result = home > away ? 'home' : home < away ? 'away' : 'draw';
+    const bttsYes = home > 0 && away > 0;
+    const expected = `${result}_${bttsYes ? 'yes' : 'no'}`;
+    return win(selection === expected);
+  }
+  if (market === 'winning_margin') {
+    const diff = home - away;
+    if (selection === 'draw') return win(diff === 0);
+    if (selection.startsWith('home_')) {
+      if (selection === 'home_1') return win(diff === 1);
+      if (selection === 'home_2') return win(diff === 2);
+      if (selection === 'home_3plus') return win(diff >= 3);
+    }
+    if (selection.startsWith('away_')) {
+      const ad = -diff;
+      if (selection === 'away_1') return win(ad === 1);
+      if (selection === 'away_2') return win(ad === 2);
+      if (selection === 'away_3plus') return win(ad >= 3);
+    }
+    return 'void';
+  }
+  if (market === 'exact_goals') return win(home + away === Number(selection));
+  if (market === 'home_exact_goals') return win(home === Number(selection));
+  if (market === 'away_exact_goals') return win(away === Number(selection));
   return 'void';
 }
 

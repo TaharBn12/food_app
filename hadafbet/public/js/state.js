@@ -50,6 +50,17 @@ export const MARKETS = {
   btts: { name: 'كلا الفريقين يسجل', options: ['yes', 'no'] },
   totals: { name: 'مجموع الأهداف', options: ['over', 'under'] },
   spread: { name: 'هانديكاب', options: ['home', 'away'] },
+  team_totals: { name: 'مجموع أهداف فريق', options: ['home_over', 'home_under', 'away_over', 'away_under'] },
+  odd_even: { name: 'زوجي/فردي', options: ['odd', 'even'] },
+  multigoals: { name: 'نطاق أهداف', options: ['0-1', '2-3', '4+'] },
+  correct_score: { name: 'النتيجة الصحيحة', options: [] },
+  clean_sheet: { name: 'شباك نظيفة', options: ['home', 'away'] },
+  win_to_nil: { name: 'فوز دون استقبال', options: ['home', 'away'] },
+  result_btts: { name: 'النتيجة + كلاهما يسجل', options: ['home_yes', 'home_no', 'draw_yes', 'draw_no', 'away_yes', 'away_no'] },
+  winning_margin: { name: 'فارق الأهداف', options: ['home_1', 'home_2', 'home_3plus', 'away_1', 'away_2', 'away_3plus', 'draw'] },
+  exact_goals: { name: 'مجموع أهداف exact', options: [] },
+  home_exact_goals: { name: 'أهداف المضيف exact', options: [] },
+  away_exact_goals: { name: 'أهداف الضيف exact', options: [] },
 };
 export const marketName = (market, sport) =>
   market === 'totals' && sport !== 'football' && sport !== 'handball' ? 'مجموع النقاط' : MARKETS[market]?.name ?? market;
@@ -64,6 +75,13 @@ export function selectionName(market, selection, line, match) {
     btts: { yes: 'نعم — الفريقان يسجلان', no: 'لا — فريق واحد على الأقل لا يسجل' },
     totals: { over: `أكثر من ${line}`, under: `أقل من ${line}` },
     spread: { home: `${match.home} (\u2066${signed(line)}\u2069)`, away: `${match.away} (\u2066${signed(-line)}\u2069)` },
+    team_totals: { home_over: `${match.home} أكثر من ${line}`, home_under: `${match.home} أقل من ${line}`, away_over: `${match.away} أكثر من ${line}`, away_under: `${match.away} أقل من ${line}` },
+    odd_even: { odd: 'مجموع أهداف فردي', even: 'مجموع أهداف زوجي' },
+    multigoals: { '0-1': '0-1 أهداف', '2-3': '2-3 أهداف', '4+': '4 أهداف أو أكثر' },
+    clean_sheet: { home: `${match.home} شباك نظيفة`, away: `${match.away} شباك نظيفة` },
+    win_to_nil: { home: `${match.home} يفوز دون استقبال`, away: `${match.away} يفوز دون استقبال` },
+    result_btts: { home_yes: `${match.home} ونعم`, home_no: `${match.home} ولا`, draw_yes: 'تعادل ونعم', draw_no: 'تعادل ولا', away_yes: `${match.away} ونعم`, away_no: `${match.away} ولا` },
+    winning_margin: { home_1: `${match.home} بفارق 1`, home_2: `${match.home} بفارق 2`, home_3plus: `${match.home} بفارق 3+`, away_1: `${match.away} بفارق 1`, away_2: `${match.away} بفارق 2`, away_3plus: `${match.away} بفارق 3+`, draw: 'تعادل' },
   }[market]?.[selection] ?? selection;
 }
 

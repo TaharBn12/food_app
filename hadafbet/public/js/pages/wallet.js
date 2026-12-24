@@ -8,7 +8,7 @@ const TX = {
   bet_bonus: 'توقع من رصيد المكافأة', game: 'لعبة', game_win: 'ربح لعبة', game_void: 'إرجاع لعبة', referral_claim: 'تحويل أرباح الإحالة', promo: 'هدية برمز',
   deposit: 'إيداع', deposit_bonus: 'مكافأة أول إيداع', withdrawal: 'سحب', withdrawal_refund: 'إرجاع سحب',
 };
-const WSTATUS = { pending: 'قيد المراجعة', approved: 'منفذ', rejected: 'مرفوض' };
+const WSTATUS = { pending: 'قيد المراجعة', approved: 'مقبول', paid: 'مدفوع', rejected: 'مرفوض' };
 const WBADGE = { pending: 'pending', approved: 'won', rejected: 'lost' };
 
 const view = ({ transactions, withdrawals }, user) => html`<section class="panel wallet-top">

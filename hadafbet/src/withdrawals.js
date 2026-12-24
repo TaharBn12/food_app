@@ -55,20 +55,22 @@ export function createWithdrawals(db, wallet) {
     return rows.slice(0, PAGE);
   }
 
-  function review(id, approve, note, adminName) {
+    function review(id, approve, note, adminName) {
     const reason = String(note ?? '').trim().slice(0, 500);
     if (!approve && !reason) throw new AppError('اكتب سبب الرفض', 400);
     return db.tx(async () => {
       const row = await db.get('SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE', id);
       if (!row) throw new AppError('طلب السحب غير موجود', 404);
-      if (row.status !== 'pending') throw new AppError('تمت مراجعة هذا الطلب مسبقًا', 409);
+      if (row.status === 'paid') throw new AppError('تم دفع هذا الطلب', 409);
+      if (row.status === 'rejected') throw new AppError('تمت مراجعة هذا الطلب مسبقًا', 409);
+      if (row.status === 'approved' && approve) throw new AppError('تم قبول هذا الطلب مسبقًا', 409);
       await db.run(
         'UPDATE withdrawals SET status = $1, review_note = $2, reviewed_at = $3, reviewed_by = $4 WHERE id = $5',
         approve ? 'approved' : 'rejected', reason, Date.now(), adminName, id,
       );
       if (!approve) await wallet.move(row.user_id, row.amount, 'withdrawal_refund', `withdrawal:${id}:refund`);
       const body = approve
-        ? `نُفّذ طلب السحب رقم ${id}: ${row.amount / 100} د.ج. تحقق من حسابك.`
+        ? `قُبل طلب السحب رقم ${id}: ${row.amount / 100} د.ج. سيُدفع قريبًا.`
         : `رُفض طلب السحب رقم ${id}. السبب: ${reason}. أُعيد المبلغ إلى رصيدك.`;
       await db.run(
         'INSERT INTO notifications (user_id, title, body, link, created_at) VALUES ($1,$2,$3,$4,$5)',
@@ -77,5 +79,24 @@ export function createWithdrawals(db, wallet) {
       return { userId: row.user_id, amount: row.amount };
     });
   }
-  return { create, mine, all, review, WITHDRAW_METHODS };
+
+  function pay(id, adminName) {
+    return db.tx(async () => {
+      const row = await db.get('SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE', id);
+      if (!row) throw new AppError('طلب السحب غير موجود', 404);
+      if (row.status !== 'approved') throw new AppError('يجب قبول الطلب قبل دفعه', 409);
+      await db.run(
+        'UPDATE withdrawals SET status = $1, reviewed_at = $2, reviewed_by = $3 WHERE id = $4',
+        'paid', Date.now(), adminName, id,
+      );
+      const body = `دُفع طلب السحب رقم ${id}: ${row.amount / 100} د.ج. تحقق من حسابك.`;
+      await db.run(
+        'INSERT INTO notifications (user_id, title, body, link, created_at) VALUES ($1,$2,$3,$4,$5)',
+        row.user_id, `طلب السحب رقم ${id}`, body, 'wallet.html', Date.now(),
+      );
+      return { userId: row.user_id, amount: row.amount };
+    });
+  }
+
+  return { create, mine, all, review, pay, WITHDRAW_METHODS };
 }

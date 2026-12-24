@@ -6,7 +6,7 @@ import { draw, reload, start } from '../shell.js';
 const TABS = [['users', 'المستخدمون'], ['deposits', 'الإيداع'], ['withdrawals', 'السحب'], ['content', 'المحتوى'], ['messages', 'الرسائل'], ['support', 'الدعم'], ['promos', 'الهدايا']];
 const STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
 const BADGE = { pending: 'pending', approved: 'won', rejected: 'lost' };
-const WSTATUS = { pending: 'قيد المراجعة', approved: 'منفذ', rejected: 'مرفوض' };
+const WSTATUS = { pending: 'قيد المراجعة', approved: 'مقبول', paid: 'مدفوع', rejected: 'مرفوض' };
 const WBADGE = { pending: 'pending', approved: 'won', rejected: 'lost' };
 let tab = TABS.some(([id]) => `#${id}` === location.hash) ? location.hash.slice(1) : 'users';
 let search = '';
@@ -17,7 +17,7 @@ let depositOldest = false;
 let withdrawStatus = '';
 let withdrawQuery = '';
 let withdrawOldest = false;
-const WITHDRAW_FILTERS = [['', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'منفذ'], ['rejected', 'مرفوض']];
+const WITHDRAW_FILTERS = [['', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'مقبول'], ['paid', 'مدفوع'], ['rejected', 'مرفوض']];
 const DEPOSIT_FILTERS = [['', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'مقبول'], ['rejected', 'مرفوض']];
 const receipts = new Map();
 const creditOf = (d) => (d.status === 'pending' ? depositCredit(d.amount, d.currency) : d.points);
@@ -198,6 +198,16 @@ start({
     async 'withdrawal-sort'() {
       withdrawOldest = !withdrawOldest;
       await reload();
+    },
+    async 'withdrawal-pay'(el) {
+      if (!confirm('تأكيد دفع هذا الطلب (حوّل المبلغ يدويًا)؟')) return;
+      el.disabled = true;
+      try {
+        await api(`admin/withdrawals/${el.dataset.id}/pay`, {});
+        toast('سُجل دفع الطلب', 'good');
+      } finally {
+        await reload();
+      }
     },
     async 'withdrawal-review'(el) {
       const approve = el.dataset.approve === '1';
