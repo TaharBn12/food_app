@@ -70,7 +70,7 @@ function evaluate(grid, perLine, multiplier) {
   for (const col of grid) for (const s of col) if (s === 'SCATTER') scatterCount++;
   let scatterPayout = 0;
   if (scatterCount >= 3) {
-    const idx = Math.min(scatterCount, 4);
+    const idx = Math.min(scatterCount, 5);
     scatterPayout = perLine * (PAYOUT.SCATTER[idx] || 0) * multiplier;
   }
   const awarded = scatterCount >= 3 ? (scatterCount === 3 ? 10 : scatterCount === 4 ? 15 : 20) : 0;
@@ -230,9 +230,30 @@ export function createSlots(db, wallet, auth) {
     };
   }
 
+  async function profile(userId) {
+    const user = await auth.userById(userId);
+    const s = await getStats(userId);
+    return {
+      freeSpins: user.slot_free_spins || 0,
+      streak: s.current_streak || 0,
+      stats: {
+        totalSpins: s.total_spins || 0,
+        totalWagered: s.total_wagered || 0,
+        totalWon: s.total_won || 0,
+        maxWin: s.max_win || 0,
+      },
+      session: {
+        spins: s.session_spins || 0,
+        wagered: s.session_wagered || 0,
+        won: s.session_won || 0,
+        net: (s.session_won || 0) - (s.session_wagered || 0),
+      },
+    };
+  }
+
   function rescueGrantedCheck(fresh, prev) {
     return (fresh.rescue_spins_granted || 0) > (prev.rescue_spins_granted || 0);
   }
 
-  return { spin };
+  return { spin, profile };
 }

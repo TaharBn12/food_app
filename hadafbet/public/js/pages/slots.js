@@ -63,9 +63,9 @@ const view = () => {
     <section class="panel">
       <h2>جدول الأرباح (× المبلغ لكل خط)</h2>
       <div class="slots-paytable">
-        <span>🍒 5/15/40</span><span>🍋 4/12/30</span><span>🍊 6/18/45</span>
-        <span>🍇 8/25/60</span><span>🔔 12/40/100</span><span>BAR 20/80/250</span>
-        <span>7 50/200/1000</span><span>W 50/250</span><span>⭐ 2/10/50</span>
+        <span>🍒 5/15/40/100</span><span>🍋 4/12/30/80</span><span>🍊 6/18/45/120</span>
+        <span>🍇 8/25/60/160</span><span>🔔 12/40/100/260</span><span>BAR 20/80/250/700</span>
+        <span>7 50/200/1000/3000</span><span>W 50/250/800</span><span>⭐ 2/10/50/150</span>
       </div>
     </section>
     <section class="panel">
@@ -231,6 +231,17 @@ function toggleAuto() {
 
 start({
   parent: 'games',
+  load: async () => {
+    if (state.user?.slotFreeSpins != null) freeSpins = state.user.slotFreeSpins || 0;
+    try {
+      const d = await api('slots/stats');
+      freeSpins = d.freeSpins ?? freeSpins;
+      streak = d.streak ?? streak;
+      stats = d.stats || stats;
+      session = d.session || session;
+    } catch { /* keep defaults */ }
+    return null;
+  },
   render: view,
   after() {
     if (lastGrid) renderReels(lastGrid);

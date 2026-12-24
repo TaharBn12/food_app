@@ -88,7 +88,7 @@ export function createAuth(db, wallet, referrals) {
     return openSession(user.id);
   }
 
-  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.bonus_balance AS "bonusBalance", u.phone, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified, u.created_at AS "createdAt", '
+  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.bonus_balance AS "bonusBalance", u.slot_free_spins AS "slotFreeSpins", u.phone, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified, u.created_at AS "createdAt", '
     + 'u.first_name AS "firstName", u.last_name AS "lastName", u.city, '
     + '(SELECT COUNT(*) FROM messages m WHERE m.id > u.read_message) + '
     + '(SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL) AS unread';

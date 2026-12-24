@@ -363,6 +363,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       if (site.get().disabledGames.includes('slots')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
       return slots.spin(user.id, body);
     }],
+    ['GET', /^\/api\/slots\/stats$/, true, ({ user }) => slots.profile(user.id)],
     ['GET', /^\/api\/casino\/games$/, false, async ({ query }) => {
       if (!hub88.configured) return { games: [], configured: false };
       const games = await casino.listGames({ product_code: query.get('product') || undefined });
