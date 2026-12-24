@@ -55,7 +55,16 @@ test('support questions reach the admin and the reply reaches the player', async
   assert.equal((await user('support', { body: 'one too many' })).status, 400);
   const [ticket] = (await admin('admin/content')).tickets;
   await admin(`admin/tickets/${ticket.id}`, { reply: 'answer' });
-  assert.equal((await user('support')).tickets.find((x) => x.id === ticket.id).reply, 'answer');
+  const answered = (await user('support')).tickets.find((x) => x.id === ticket.id);
+  assert.equal(answered.reply, 'answer');
+  assert.ok(answered.replied_at > 0);
+  const { notices } = await user('messages');
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].body, /answer/);
+  assert.equal(notices[0].link, 'support.html');
+  assert.equal((await user('me')).user.unread, 1);
+  await user('messages/read', {});
+  assert.equal((await user('me')).user.unread, 0);
   assert.equal((await admin('support')).tickets.length, 0);
 });
 

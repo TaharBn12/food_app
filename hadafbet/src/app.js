@@ -16,6 +16,7 @@ import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
 import { createDeposits } from './deposits.js';
+import { createReceipts } from './receipts.js';
 import { createDetails } from './shared/details.js';
 import { createCatalog } from './shared/catalog.js';
 import { createSite } from './site.js';
@@ -45,16 +46,17 @@ function createLimiter() {
   };
 }
 
-export function createApp(db, { mail = createMailer(config.mail), details = createDetails(), catalog } = {}) {
+export function createApp(db, { mail = createMailer(config.mail), details = createDetails(), catalog, receipts = createReceipts(config.receipts) } = {}) {
   const clients = new Set();
   const send = (client, event, data) => client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const notifyUser = (userId) => { for (const c of clients) if (c.userId === userId) send(c, 'message', {}); };
 
   const wallet = createWallet(db);
   const referrals = createReferrals(db, wallet, mail);
   const auth = createAuth(db, wallet, referrals);
   const account = createAccount(db, referrals, mail);
   const admin = createAdmin(db, referrals, mail);
-  const deposits = createDeposits(db, wallet);
+  const deposits = createDeposits(db, wallet, receipts);
   const site = createSite(db, wallet);
   const broadcast = (event, data) => { for (const c of clients) send(c, event, data); };
   let betting;
@@ -152,7 +154,10 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       site: site.get(),
       rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
     })],
-    ['GET', /^\/api\/health$/, false, () => ({ ok: true })],
+    ['GET', /^\/api\/health$/, false, async () => {
+      await db.get('SELECT 1 AS ok');
+      return { ok: true, db: true, now: Date.now() };
+    }],
     ['GET', /^\/api\/site$/, false, () => ({ site: site.get() })],
     ['POST', /^\/api\/stream-ticket$/, true, ({ user }) => ({ ticket: issueTicket(user.id) })],
     ['POST', /^\/api\/invite$/, false, async ({ body, ip }) => {
@@ -247,13 +252,19 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       await admin.review(Number(param), body.approve);
       return { ok: true };
     }],
-    ['GET', /^\/api\/admin\/deposits$/, 'admin', async () => ({ deposits: await deposits.all() })],
+    ['GET', /^\/api\/admin\/deposits$/, 'admin', async ({ query }) => ({ deposits: await deposits.all({
+      status: query.get('status') ?? '', q: query.get('q') ?? '', oldest: query.get('sort') === 'oldest',
+    }) })],
     ['GET', /^\/api\/admin\/deposits\/(\d{1,15})\/receipt$/, 'admin', async ({ param }) => ({ receipt: await deposits.receipt(Number(param)) })],
-    ['POST', /^\/api\/admin\/deposits\/(\d{1,15})$/, 'admin', async ({ param, body }) => {
+    ['POST', /^\/api\/admin\/deposits\/(\d{1,15})$/, 'admin', async ({ param, body, user }) => {
       if (typeof body.approve !== 'boolean') throw new AppError('طلب غير صالح');
-      return deposits.review(Number(param), body.approve);
+      const result = await deposits.review(Number(param), body.approve, body.note, user.username);
+      notifyUser(result.userId);
+      return { points: result.points };
     }],
-    ['GET', /^\/api\/messages$/, false, async () => ({ messages: await site.messages() })],
+    ['GET', /^\/api\/messages$/, false, async ({ user }) => ({
+      messages: await site.messages(), notices: user ? await site.notices(user.id) : [],
+    })],
     ['POST', /^\/api\/messages\/read$/, true, async ({ user }) => { await site.markRead(user.id); return { ok: true }; }],
     ['GET', /^\/api\/support$/, true, async ({ user }) => ({ tickets: await site.tickets(user.id) })],
     ['POST', /^\/api\/support$/, true, async ({ user, body }) => {
@@ -282,7 +293,11 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return { ok: true };
     }],
     ['POST', /^\/api\/admin\/messages\/(\d{1,15})\/delete$/, 'admin', async ({ param }) => { await site.removeMessage(Number(param)); return { ok: true }; }],
-    ['POST', /^\/api\/admin\/tickets\/(\d{1,15})$/, 'admin', async ({ param, body }) => { await site.reply(Number(param), body); return { ok: true }; }],
+    ['POST', /^\/api\/admin\/tickets\/(\d{1,15})$/, 'admin', async ({ param, body }) => {
+      const { userId } = await site.reply(Number(param), body);
+      notifyUser(userId);
+      return { ok: true };
+    }],
     ['POST', /^\/api\/admin\/promos$/, 'admin', async ({ body }) => { await site.createPromo(body); return { ok: true }; }],
     ['POST', /^\/api\/admin\/promos\/([A-Z0-9]{4,16})$/, 'admin', async ({ param, body }) => { await site.setPromo(param, body.active === true); return { ok: true }; }],
     ['GET', /^\/api\/bets$/, true, async ({ user }) => ({ bets: await betting.forUser(user.id) })],

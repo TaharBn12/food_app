@@ -5,9 +5,17 @@ import { createApp } from '../src/app.js';
 import { createMailer } from '../src/mail.js';
 import { config } from '../src/config.js';
 
+let shared;
+async function freshDb() {
+  shared ??= openDb('memory://');
+  const db = await shared;
+  await db.reset();
+  return db;
+}
+
 async function serve(t, enabled = true) {
   const inbox = [];
-  const db = await openDb('memory://');
+  const db = await freshDb();
   const app = createApp(db, { mail: { enabled, lastError: null, send: async (m) => { inbox.push(m); return true; } } });
   await new Promise((r) => app.server.listen(0, r));
   t.after(() => { app.closeStreams(); app.server.close(); app.server.closeAllConnections(); });

@@ -44,7 +44,7 @@ function view({ tickets }) {
             ? tickets.map((t) => html`<article class="panel ticket"><header><time class="muted"><bdi dir="ltr">${shortDate(t.created_at)}</bdi></time>
                 <span class="badge ${t.reply ? 'won' : 'pending'}">${t.reply ? 'تم الرد' : 'ينتظر الرد'}</span></header>
                 <p class="ticket-msg" dir="auto">${t.body}</p>
-                ${t.reply && html`<div class="ticket-reply"><b>${icon('support')} رد فريق الدعم</b><p dir="auto">${t.reply}</p></div>`}</article>`)
+                ${t.reply && html`<div class="ticket-reply"><b>${icon('support')} رد فريق الدعم</b>${t.replied_at && html`<small class="muted">رد في <bdi dir="ltr">${shortDate(t.replied_at)}</bdi></small>`}<p dir="auto">${t.reply}</p></div>`}</article>`)
             : html`<p class="empty box">لم ترسل أي سؤال بعد.</p>`}</section>`
       : html`<section class="panel support-login"><span class="disc">${icon('user')}</span>
           <div><h2>سجّل الدخول لإرسال سؤال</h2><p class="muted">نحفظ محادثاتك ونجيبك في الصفحة نفسها.</p></div>

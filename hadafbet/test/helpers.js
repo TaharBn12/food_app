@@ -1,9 +1,18 @@
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 
-export async function setup() {
-  const db = await openDb('memory://');
-  const app = createApp(db);
+let shared;
+/** One in-memory database per test file, emptied before every case. */
+async function freshDb() {
+  shared ??= openDb('memory://');
+  const db = await shared;
+  await db.reset();
+  return db;
+}
+
+export async function setup(options = {}) {
+  const db = await freshDb();
+  const app = createApp(db, options);
   let n = 0;
   const addUser = async (referralCode, ip = `10.0.0.${++n}`) => {
     const { token } = await app.auth.register({ username: `user_${++n}`, email: `u${n}@test.dz`, password: 'password123', adult: true, referralCode }, ip);

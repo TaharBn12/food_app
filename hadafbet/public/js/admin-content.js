@@ -9,6 +9,12 @@ const check = (name, value, label, on) => html`<label class="check"><input type=
 const form = (kind, title, body, button = 'حفظ', id = '') => html`<form class="panel" data-form="${kind}" data-id="${id}" novalidate><h2>${title}</h2>${body}<p class="form-error" role="alert"></p><button class="btn primary">${button}</button></form>`;
 
 const SECTION_NAMES = { daily: 'تراكمي اليوم', results: 'النتائج', games: 'الألعاب', favorites: 'المفضلة', referrals: 'الإحالة', promo: 'أكواد الهدايا', support: 'الدعم' };
+const REPLY_PRESETS = [
+  ['شكر وتأكيد', 'شكرًا لتواصلك. تحققنا من طلبك وسنوافيك بالتفاصيل قريبًا.'],
+  ['طلب الوصل', 'يرجى إرسال صورة الوصل ورقم المعرّف في رسالة جديدة.'],
+  ['إضافة النقاط', 'تمت إضافة النقاط إلى رصيدك. نتمنى لك التوفيق.'],
+  ['معرّف مستعمل', 'هذا المعرّف مستعمل من قبل. لكل عملية تحويل معرّف واحد يُستعمل مرة واحدة فقط.'],
+];
 const GAME_NAMES = { rocket: 'كراش', dice: 'النرد', penalty: 'ضربة جزاء' };
 
 export const panels = {
@@ -47,7 +53,9 @@ export const panels = {
     ${d.messages.map((m) => html`<article class="panel message"><time class="muted">${when(m.created_at)}</time><h2><bdi>${m.title}</bdi></h2><p dir="auto">${m.body}</p>
       <button class="btn" data-action="drop" data-id="${m.id}">حذف</button></article>`)}`,
   support: (d) => (d.tickets.length ? html`${d.tickets.map((t) => form('reply', html`<bdi>${t.username}</bdi> · <small class="muted">${when(t.created_at)}</small>`,
-      [html`<p dir="auto">${t.body}</p>`, area(`reply`, 'الرد', t.reply ?? '')], t.reply ? 'تعديل الرد' : 'إرسال الرد', t.id))}`
+      [html`<p dir="auto">${t.body}</p>`,
+        html`<div class="chips presets" aria-label="ردود جاهزة">${REPLY_PRESETS.map(([label, text]) => html`<button type="button" class="btn" data-action="ticket-preset" data-text="${text}">${label}</button>`)}</div>`,
+        area(`reply`, 'الرد', t.reply ?? '')], t.reply ? 'تعديل الرد' : 'إرسال الرد', t.id))}`
     : html`<p class="empty box">لا توجد أسئلة.</p>`),
   promos: (d) => html`${form('promo', 'رمز هدية جديد', [
       input('code', 'الرمز', '', html`maxlength="16"`), input('points', 'النقاط (حتى 5000)', '500', html`type="number"`),

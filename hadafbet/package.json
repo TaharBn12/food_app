@@ -10,7 +10,10 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.js",
     "build:pages": "node scripts/build-pages.js",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.js\""
+    "backup": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/backup.js",
+    "test": "node --disable-warning=ExperimentalWarning --import ./test/fast-hash.js --test \"test/*.test.js\"",
+    "test:ui": "node --disable-warning=ExperimentalWarning --import ./test/fast-hash.js --test test/http.test.js",
+    "test:quick": "node --disable-warning=ExperimentalWarning --import ./test/fast-hash.js --test test/http.test.js test/site.test.js test/deposits.test.js"
   },
   "dependencies": {
     "pg": "^8.23.1"

@@ -14,7 +14,10 @@ const STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rej
 const MAX_RECEIPT_FILE = 5 * 1024 * 1024;
 const IMAGE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif' };
 const pageFile = `${location.pathname.split('/').pop().replace(/\.html$/, '') || 'index'}.html`;
+const LAST_METHOD = 'hb_deposit_method';
 let method, limits, timer, receipt = '', accounts = {};
+const savedMethod = () => { try { return localStorage.getItem(LAST_METHOD) || ''; } catch { return ''; } };
+const rememberMethod = (name) => { try { localStorage.setItem(LAST_METHOD, name); } catch { /* storage unavailable */ } };
 
 function toast(text) {
   const box = $('#toast');
@@ -47,6 +50,12 @@ function draw(list) {
       : STATUS[r.status] ?? r.status;
     meta.append(date, ' ', status);
     item.append(name, meta);
+    if (r.status === 'rejected' && r.review_note) {
+      const note = document.createElement('small');
+      note.className = 'reject-note';
+      note.textContent = `سبب الرفض: ${r.review_note}`;
+      item.append(note);
+    }
     return item;
   }));
 }
@@ -64,6 +73,7 @@ function pick(amount) {
 
 function open(tile) {
   method = tile.dataset.method;
+  rememberMethod(method);
   limits = CURRENCIES[methodSpec(method).currency];
   form.reset();
   receipt = '';
@@ -183,6 +193,14 @@ async function boot() {
     const account = String(user.id);
     $('#account').textContent = account;
     $('#copy-account').dataset.copy = account;
+    const last = savedMethod();
+    const lastTile = last && [...document.querySelectorAll('button.tile')].find((b) => b.dataset.method === last);
+    if (lastTile) {
+      lastTile.classList.add('last');
+      const hint = $('#last-hint');
+      hint.textContent = `آخر طريقة دفع استعملتها: ${last}`;
+      hint.hidden = false;
+    }
   } catch (error) {
     if (error.status === 401) return location.replace(`login.html?next=${pageFile}`);
     return notice(error.message);

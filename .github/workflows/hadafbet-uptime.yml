@@ -1,0 +1,21 @@
+name: HadafBet Uptime
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the server and its database
+        env:
+          SERVER: ${{ vars.API_URL || 'https://hadafbet-api.onrender.com' }}
+        run: |
+          body=$(curl -fsS --max-time 100 --retry 2 --retry-all-errors "$SERVER/api/health")
+          echo "$body"
+          echo "$body" | jq -e '.ok == true and .db == true' > /dev/null

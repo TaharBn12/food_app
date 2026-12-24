@@ -26,6 +26,12 @@ export const config = {
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
   // Usernames allowed into admin.html.
   admins: (env.ADMIN_USERNAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  // Supabase Storage keeps deposit receipts out of the database; without it they stay in the database.
+  receipts: {
+    url: (env.SUPABASE_URL || '').trim().replace(/\/$/, ''),
+    key: (env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
+    bucket: (env.SUPABASE_RECEIPTS_BUCKET || 'receipts').trim(),
+  },
   mail: {
     key: (env.BREVO_API_KEY || '').trim(),
     from: (env.MAIL_FROM || '').trim(),

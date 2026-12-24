@@ -1,0 +1,40 @@
+name: HadafBet Backup
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hadafbet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: hadafbet/package-lock.json
+      - run: npm ci
+      - name: Save a snapshot of the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_CA: ${{ secrets.DATABASE_CA }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret to run the backup."
+            exit 1
+          fi
+          npm run backup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hadafbet-backup
+          path: hadafbet/backups/*.json.gz
+          retention-days: 30
+          if-no-files-found: error
