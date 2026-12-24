@@ -9,9 +9,9 @@ const SYMBOLS = [
 ];
 
 const PAYOUT = {
-  CHERRY: [0, 0, 5, 15, 40], LEMON: [0, 0, 4, 12, 30], ORANGE: [0, 0, 6, 18, 45],
-  PLUM: [0, 0, 8, 25, 60], BELL: [0, 0, 12, 40, 100], BAR: [0, 0, 20, 80, 250],
-  SEVEN: [0, 0, 50, 200, 1000], WILD: [0, 0, 0, 50, 250], SCATTER: [0, 0, 2, 10, 50],
+  CHERRY: [0, 0, 5, 15, 40, 100], LEMON: [0, 0, 4, 12, 30, 80], ORANGE: [0, 0, 6, 18, 45, 120],
+  PLUM: [0, 0, 8, 25, 60, 160], BELL: [0, 0, 12, 40, 100, 260], BAR: [0, 0, 20, 80, 250, 700],
+  SEVEN: [0, 0, 50, 200, 1000, 3000], WILD: [0, 0, 0, 50, 250, 800], SCATTER: [0, 0, 2, 10, 50, 150],
 };
 
 const PAYLINES = [
@@ -69,7 +69,10 @@ function evaluate(grid, perLine, multiplier) {
   let scatterCount = 0;
   for (const col of grid) for (const s of col) if (s === 'SCATTER') scatterCount++;
   let scatterPayout = 0;
-  if (scatterCount >= 3) scatterPayout = perLine * (PAYOUT.SCATTER[scatterCount] || 0) * multiplier;
+  if (scatterCount >= 3) {
+    const idx = Math.min(scatterCount, 4);
+    scatterPayout = perLine * (PAYOUT.SCATTER[idx] || 0) * multiplier;
+  }
   const awarded = scatterCount >= 3 ? (scatterCount === 3 ? 10 : scatterCount === 4 ? 15 : 20) : 0;
   // near-miss: 2 matching on a payline then a different third
   let nearMiss = false;

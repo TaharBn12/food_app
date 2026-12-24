@@ -61,6 +61,14 @@ const view = () => {
       </div>
     </section>
     <section class="panel">
+      <h2>جدول الأرباح (× المبلغ لكل خط)</h2>
+      <div class="slots-paytable">
+        <span>🍒 5/15/40</span><span>🍋 4/12/30</span><span>🍊 6/18/45</span>
+        <span>🍇 8/25/60</span><span>🔔 12/40/100</span><span>BAR 20/80/250</span>
+        <span>7 50/200/1000</span><span>W 50/250</span><span>⭐ 2/10/50</span>
+      </div>
+    </section>
+    <section class="panel">
       <h2>القواعد</h2>
       <ul>
         <li>5 بكرات × 3 صفوف، 20 خط فوز.</li>
@@ -74,11 +82,12 @@ const view = () => {
   </div>`;
 };
 
+let winPositions = new Set();
 function renderReels(grid, blur = false) {
   const el = $('#reels');
   if (!el) return;
   const cols = grid.map((col, ci) => html`<div class="slot-col ${blur ? 'spinning' : ''}" style="--delay:${ci * 0.12}s">
-    ${col.map((s) => html`<div class="slot-cell ${s === 'WILD' ? 'wild' : ''} ${s === 'SCATTER' ? 'scatter' : ''} ${blur ? 'blur' : ''}">${SYMBOL_EMOJI[s] || s}</div>`)}
+    ${col.map((s, ri) => html`<div class="slot-cell ${s === 'WILD' ? 'wild' : ''} ${s === 'SCATTER' ? 'scatter' : ''} ${blur ? 'blur' : ''} ${winPositions.has(ci + ',' + ri) ? 'win' : ''}">${SYMBOL_EMOJI[s] || s}</div>`)}
   </div>`);
   mount(el, html`${cols}`);
 }
@@ -128,6 +137,7 @@ async function spin(free = false) {
   const resultEl = $('#result');
   if (resultEl) { resultEl.className = ''; resultEl.textContent = 'جارٍ الدوران…'; }
 
+  winPositions = new Set();
   // start spin animation
   let animTimer = setInterval(() => renderReels(spinSymbols(), true), 80);
 
@@ -145,6 +155,11 @@ async function spin(free = false) {
   }
 
   lastGrid = res.grid;
+  winPositions = new Set();
+  for (const w of (res.wins || [])) {
+    const line = w.line || [];
+    for (let ci = 0; ci < line.length; ci++) winPositions.add(ci + ',' + line[ci]);
+  }
   // staggered stop
   const cols = res.grid.length;
   for (let i = 0; i < cols; i++) {
