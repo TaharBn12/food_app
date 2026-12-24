@@ -15,6 +15,7 @@ import { createGames } from './games.js';
 import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
+import { createDeposits } from './deposits.js';
 import { createDetails } from './shared/details.js';
 import { createCatalog } from './shared/catalog.js';
 import { createSite } from './site.js';
@@ -53,6 +54,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
   const auth = createAuth(db, wallet, referrals);
   const account = createAccount(db, referrals, mail);
   const admin = createAdmin(db, referrals, mail);
+  const deposits = createDeposits(db, wallet);
   const site = createSite(db, wallet);
   const broadcast = (event, data) => { for (const c of clients) send(c, event, data); };
   let betting;
@@ -123,12 +125,12 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     res.writeHead(status, headers);
     res.end(body);
   };
-  async function readBody(req) {
+  async function readBody(req, limit = 32_768) {
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > 32_768) throw new AppError('الطلب كبير جدًا', 413);
+      if (size > limit) throw new AppError('الطلب كبير جدًا', 413);
       chunks.push(chunk);
     }
     if (!size) return {};
@@ -139,7 +141,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     throw new AppError('طلب غير صالح');
   }
 
-  // Handlers receive { req, res, user, body, ip, param, query }. Third item: login required, or 'admin'.
+  // Handlers receive { req, res, user, body, ip, param, query }. Third item: login required, or 'admin'. Fifth: POST body size limit.
   const routes = [
     ['GET', /^\/api\/state$/, false, ({ user }) => ({
       user: user ?? null,
@@ -151,6 +153,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
     })],
     ['GET', /^\/api\/health$/, false, () => ({ ok: true })],
+    ['GET', /^\/api\/site$/, false, () => ({ site: site.get() })],
     ['POST', /^\/api\/stream-ticket$/, true, ({ user }) => ({ ticket: issueTicket(user.id) })],
     ['POST', /^\/api\/invite$/, false, async ({ body, ip }) => {
       limit(`invite|${ip}`, 60, 60_000);
@@ -244,6 +247,12 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       await admin.review(Number(param), body.approve);
       return { ok: true };
     }],
+    ['GET', /^\/api\/admin\/deposits$/, 'admin', async () => ({ deposits: await deposits.all() })],
+    ['GET', /^\/api\/admin\/deposits\/(\d{1,15})\/receipt$/, 'admin', async ({ param }) => ({ receipt: await deposits.receipt(Number(param)) })],
+    ['POST', /^\/api\/admin\/deposits\/(\d{1,15})$/, 'admin', async ({ param, body }) => {
+      if (typeof body.approve !== 'boolean') throw new AppError('طلب غير صالح');
+      return deposits.review(Number(param), body.approve);
+    }],
     ['GET', /^\/api\/messages$/, false, async () => ({ messages: await site.messages() })],
     ['POST', /^\/api\/messages\/read$/, true, async ({ user }) => { await site.markRead(user.id); return { ok: true }; }],
     ['GET', /^\/api\/support$/, true, async ({ user }) => ({ tickets: await site.tickets(user.id) })],
@@ -284,6 +293,11 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }],
     ['GET', /^\/api\/wallet$/, true, async ({ user }) => ({ transactions: await wallet.history(user.id) })],
     ['POST', /^\/api\/wallet\/refill$/, true, async ({ user }) => ({ balance: await wallet.refill(user.id) })],
+    ['GET', /^\/api\/deposits$/, true, async ({ user }) => ({ deposits: await deposits.mine(user.id) })],
+    ['POST', /^\/api\/deposits$/, true, async ({ user, body }) => {
+      limit(`deposit|${user.id}`, 10, 3_600_000);
+      return deposits.create(user.id, body);
+    }, 1_500_000],
     ['GET', /^\/api\/crash$/, false, ({ user }) => ({ ...crash.state(), mine: user ? crash.mine(user.id) : [] })],
     ['POST', /^\/api\/crash\/(bet|cancel|cashout)$/, true, ({ user, body, param }) => {
       limit(`crash|${user.id}`, 120, 60_000);
@@ -302,7 +316,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
 
   async function api(req, res, path, query) {
     let methodMismatch = false;
-    for (const [method, pattern, needsUser, handler] of routes) {
+    for (const [method, pattern, needsUser, handler, bodyLimit] of routes) {
       const match = pattern.exec(path);
       if (!match) continue;
       if (method !== req.method) { methodMismatch = true; continue; }
@@ -311,7 +325,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       const user = await auth.userFor(tokenOf(req));
       if (needsUser && !user) throw new AppError('سجّل الدخول أولًا', 401);
       if (needsUser === 'admin' && !user.admin) throw new AppError('هذه الصفحة للإدارة فقط', 403);
-      const body = method === 'POST' ? await readBody(req) : null;
+      const body = method === 'POST' ? await readBody(req, bodyLimit) : null;
       return json(res, 200, await handler({ req, res, user, body, ip: clientIp(req), param: match[1], query }));
     }
     throw new AppError('غير موجود', methodMismatch ? 405 : 404);
@@ -391,5 +405,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, mail, betting, games, crash });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, mail, betting, games, crash });
 }

@@ -13,7 +13,8 @@ export function createAdmin(db, referrals, mail) {
               (SELECT COUNT(*) FROM users WHERE blocked_at IS NOT NULL) AS blocked,
               (SELECT COALESCE(SUM(balance), 0) FROM users) AS points,
               (SELECT COUNT(*) FROM bets) AS bets,
-              (SELECT COUNT(*) FROM bets WHERE status = 'open') AS "openBets"`, Date.now() - DAY);
+              (SELECT COUNT(*) FROM bets WHERE status = 'open') AS "openBets",
+              (SELECT COUNT(*) FROM deposits WHERE status = 'pending') AS "pendingDeposits"`, Date.now() - DAY);
     const held = await db.all(
       `SELECT u.id, u.username, u.email, u.created_at, u.wagered, u.verified_at IS NOT NULL AS verified, r.username AS referrer,
               (SELECT COUNT(*) FROM users x WHERE x.referred_by = u.referred_by AND x.signup_ip = u.signup_ip) AS "sameIp"
