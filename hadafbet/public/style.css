@@ -717,3 +717,5 @@ details { margin-bottom: 12px; }
 .back-link { margin-bottom: 8px; font-size: 14px; }
 .sport-rows .crest { width: 28px; height: 28px; flex: none; }
 .all-leagues { margin-bottom: 10px; }
+.within a { flex: none; display: flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; }
+.within a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 600; }

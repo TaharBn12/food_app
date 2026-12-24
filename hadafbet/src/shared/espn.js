@@ -164,7 +164,7 @@ export function parseBoard(data, [sport, path], day) {
     if (event.groupings) { // a tennis tournament: every draw, every round
       const name = `${data.leagues?.[0]?.abbreviation ?? ''} · ${event.name}`;
       return event.groupings.flatMap((g) => g.competitions ?? [])
-        .filter((game) => espnDay(Date.parse(game.date)) === day)
+        .filter((game) => !day || espnDay(Date.parse(game.date)) === day) // no day: all of them
         .map((game) => parseEvent(event, sport, { path, league: name, game }));
     }
     if (sport === 'mma') return (event.competitions ?? []).map((game) => parseEvent(event, sport, { path, league, game }));
@@ -212,7 +212,8 @@ export function createEspn({ store, daysAhead = 5, fullEvery = 300_000, liveEver
     const gone = waiting.filter((m) => now - m.startsAt > 3 * DAY);
     for (const m of waiting) {
       if (gone.includes(m)) continue;
-      const feed = FEEDS.find(([, path]) => path === (m.meta?.path ?? OLD_PATHS[m.sport]));
+      // A competition opened from the list may not be one of the feeds: its own path is read.
+      const feed = FEEDS.find(([, path]) => path === (m.meta?.path ?? OLD_PATHS[m.sport])) ?? (m.meta?.path && [m.sport, m.meta.path, '']);
       if (feed) want(feed, m.startsAt);
     }
 
