@@ -4,6 +4,7 @@ const TABLES = [
   'users', 'settings', 'messages', 'notifications', 'tickets', 'promo_codes', 'promo_redemptions',
   'logins', 'email_tokens', 'sessions', 'transactions', 'matches', 'odds_history', 'bets',
   'bet_selections', 'game_rounds', 'crash_bets', 'deposits', 'withdrawals', 'referral_clicks', 'commissions',
+  'slot_player_stats',
 ];
 
 const SCHEMA = `
@@ -174,6 +175,23 @@ CREATE TABLE IF NOT EXISTS game_rounds (
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS game_rounds_user ON game_rounds(user_id, id);
+
+CREATE TABLE IF NOT EXISTS slot_player_stats (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  total_spins BIGINT NOT NULL DEFAULT 0,
+  total_wagered BIGINT NOT NULL DEFAULT 0,
+  total_won BIGINT NOT NULL DEFAULT 0,
+  max_win BIGINT NOT NULL DEFAULT 0,
+  current_streak BIGINT NOT NULL DEFAULT 0,
+  best_win_streak BIGINT NOT NULL DEFAULT 0,
+  best_loss_streak BIGINT NOT NULL DEFAULT 0,
+  rescue_spins_granted BIGINT NOT NULL DEFAULT 0,
+  last_played_at BIGINT,
+  session_start BIGINT,
+  session_spins BIGINT NOT NULL DEFAULT 0,
+  session_wagered BIGINT NOT NULL DEFAULT 0,
+  session_won BIGINT NOT NULL DEFAULT 0
+);
 
 -- Stakes of the crash round in progress.
 CREATE TABLE IF NOT EXISTS crash_bets (
