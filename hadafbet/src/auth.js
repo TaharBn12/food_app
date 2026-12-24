@@ -5,7 +5,10 @@ import { config, rules } from './config.js';
 
 const scrypt = promisify(scryptCb);
 const SESSION_MS = 30 * 86_400_000;
-const PARAMS = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+// Tests set HADAFBET_FAST_HASH=1 so password hashing does not slow the suite.
+const PARAMS = process.env.HADAFBET_FAST_HASH === '1'
+  ? { N: 1024, r: 8, p: 1, maxmem: 8 * 1024 * 1024 }
+  : { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 export const sha = (value) => createHash('sha256').update(value).digest('hex');
 
 export async function hashPassword(password) {
@@ -76,7 +79,9 @@ export function createAuth(db, wallet, referrals) {
   }
 
   const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified, u.created_at AS "createdAt", '
-    + 'u.first_name AS "firstName", u.last_name AS "lastName", u.city, (SELECT COUNT(*) FROM messages m WHERE m.id > u.read_message) AS unread';
+    + 'u.first_name AS "firstName", u.last_name AS "lastName", u.city, '
+    + '(SELECT COUNT(*) FROM messages m WHERE m.id > u.read_message) + '
+    + '(SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL) AS unread';
   const present = (user) => user && { ...user, admin: isAdmin(user.username) };
   const userById = async (id) => present(await db.get(`SELECT ${PUBLIC_FIELDS} FROM users u WHERE u.id = $1`, id));
   const userFor = async (token) =>

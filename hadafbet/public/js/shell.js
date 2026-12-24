@@ -138,7 +138,7 @@ async function connect(resumed = false) {
     state.user = answer.user;
     renderChrome();
     toast('وصلتك رسالة جديدة', 'good');
-    if (PAGE === 'messages') reload();
+    if (PAGE === 'messages' || PAGE === 'support') reload();
   });
   stream.addEventListener('settled', async (event) => {
     const { status, payout, betId } = JSON.parse(event.data);

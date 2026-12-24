@@ -9,6 +9,10 @@ const BADGE = { pending: 'pending', approved: 'won', rejected: 'lost' };
 let tab = TABS.some(([id]) => `#${id}` === location.hash) ? location.hash.slice(1) : 'users';
 let search = '';
 let page = 0;
+let depositStatus = '';
+let depositQuery = '';
+let depositOldest = false;
+const DEPOSIT_FILTERS = [['', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'مقبول'], ['rejected', 'مرفوض']];
 const receipts = new Map();
 
 const when = (at) => html`<bdi dir="ltr">${shortDate(at)}</bdi>`;
@@ -40,25 +44,31 @@ const usersTab = (d) => html`<section class="panel"><dl class="stats">${[
     ['المستخدمون', d.counts.users], ['جدد خلال 24 ساعة', d.counts.today], ['بريد مؤكد', d.counts.verified], ['موقوفون', d.counts.blocked],
     ['التوقعات', d.counts.bets], ['توقعات مفتوحة', d.counts.openBets], ['نقاط لدى المستخدمين', points(d.counts.points)],
   ].map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></section>${mailBox(d.mail)}${heldBox(d.held)}${usersBox(d)}`;
-const depositsBox = ({ deposits }) => html`<section class="panel"><h2>طلبات الإيداع</h2>${deposits.length
-  ? html`<p class="lead">اقبل الطلب بعد التأكد من الوصل ليُضاف الرصيد إلى حساب اللاعب، أو ارفضه.</p>
-    <div class="table-wrap"><table><thead><tr><th>اللاعب</th><th>الطريقة</th><th>المبلغ</th><th>النقاط</th><th>رقم RIP</th><th>معرّف المعاملة</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead>
+const depositsBox = ({ deposits }) => html`<section class="panel"><h2>طلبات الإيداع</h2>
+  <div class="filters swipe" role="group" aria-label="تصفية الحالة">${DEPOSIT_FILTERS.map(([id, name]) => html`<button data-action="deposit-filter" data-status="${id}" aria-pressed="${depositStatus === id}">${name}</button>`)}
+    <button data-action="deposit-sort">${depositOldest ? 'الأقدم أولًا' : 'الأحدث أولًا'}</button></div>
+  <form class="inline-form" data-kind="deposit" role="search"><div class="field"><label for="f-dq">ابحث باللاعب أو المعرّف أو RIP أو الطريقة</label><input id="f-dq" name="q" type="search" dir="auto" value="${depositQuery}"></div><button class="btn">بحث</button></form>
+  ${deposits.length
+  ? html`<p class="lead">اقبل الطلب بعد التأكد من الوصل ليُضاف الرصيد إلى حساب اللاعب، أو ارفضه مع ذكر السبب.</p>
+    <div class="table-wrap"><table><thead><tr><th>اللاعب</th><th>الطريقة</th><th>المبلغ</th><th>النقاط</th><th>رقم RIP</th><th>معرّف المعاملة</th><th>التاريخ</th><th>الحالة</th><th>المراجعة</th><th></th></tr></thead>
     <tbody>${deposits.map((d) => html`<tr><td><bdi>${d.username}</bdi> <small class="muted">#${d.user_id}</small></td>
       <td><bdi>${d.method}</bdi></td><td><bdi dir="ltr">${points(d.amount)} ${CURRENCIES[d.currency].label}</bdi></td>
       <td>${points(d.status === 'pending' ? depositPoints(d.amount, d.currency) : d.points)}</td>
       <td><bdi dir="ltr">${d.rip}</bdi></td><td><bdi dir="ltr">${d.txid}</bdi></td><td>${when(d.created_at)}</td>
       <td><span class="badge ${BADGE[d.status]}">${STATUS[d.status]}</span></td>
+      <td>${d.reviewed_at ? html`${when(d.reviewed_at)}${d.reviewed_by && html`<br><small class="muted">بواسطة <bdi>${d.reviewed_by}</bdi></small>`}${d.review_note && html`<br><small class="muted">السبب: <span dir="auto">${d.review_note}</span></small>`}` : '–'}</td>
       <td class="row-actions">${d.status === 'pending' && html`<button class="btn primary" data-action="deposit-review" data-id="${d.id}" data-approve="1">قبول</button><button class="btn" data-action="deposit-review" data-id="${d.id}">رفض</button>`}
         <button class="btn" data-action="deposit-receipt" data-id="${d.id}">${receipts.has(d.id) ? 'إخفاء الوصل' : 'عرض الوصل'}</button></td></tr>
-      ${receipts.has(d.id) && html`<tr><td colspan="9"><img class="receipt" src="${receipts.get(d.id)}" alt="صورة الوصل"></td></tr>`}`)}</tbody></table></div>`
-  : html`<p class="empty">لا توجد طلبات إيداع بعد.</p>`}</section>`;
+      ${receipts.has(d.id) && html`<tr><td colspan="10"><img class="receipt" src="${receipts.get(d.id)}" alt="صورة الوصل"></td></tr>`}`)}</tbody></table></div>`
+  : html`<p class="empty">${depositStatus || depositQuery ? 'لا يوجد طلب بهذه الخصائص.' : 'لا توجد طلبات إيداع بعد.'}</p>`}</section>`;
 const waiting = (d) => d.tickets.filter((t) => !t.reply).length;
 
 start({
   auth: 'user',
   parent: 'menu',
   async load() {
-    const [overview, list, content, depositList] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content'), api('admin/deposits')]);
+    const depositParams = `status=${encodeURIComponent(depositStatus)}&q=${encodeURIComponent(depositQuery)}&sort=${depositOldest ? 'oldest' : 'newest'}`;
+    const [overview, list, content, depositList] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content'), api(`admin/deposits?${depositParams}`)]);
     return { ...overview, ...list, ...content, ...depositList };
   },
   render: (d) => html`<div class="filters swipe" role="group">${TABS.map(([id, name]) => html`<button data-action="tab" data-tab="${id}" aria-pressed="${id === tab}">${name}${id === 'support' && waiting(d) > 0 && ` (${waiting(d)})`}${id === 'deposits' && d.counts.pendingDeposits > 0 && ` (${d.counts.pendingDeposits})`}</button>`)}</div>
@@ -67,6 +77,11 @@ start({
     if (form.dataset.form) {
       await saveContent(form);
       return reload();
+    }
+    if (form.dataset.kind === 'deposit') {
+      depositQuery = form.q.value.trim();
+      await reload();
+      return;
     }
     search = form.q.value.trim();
     page = 0;
@@ -93,16 +108,37 @@ start({
         await reload();
       }
     },
+    async 'deposit-filter'(el) {
+      depositStatus = el.dataset.status;
+      await reload();
+    },
+    async 'deposit-sort'() {
+      depositOldest = !depositOldest;
+      await reload();
+    },
     async 'deposit-review'(el) {
       const approve = el.dataset.approve === '1';
-      if (!confirm(approve ? 'قبول الطلب وإضافة النقاط إلى رصيد اللاعب؟' : 'رفض طلب الإيداع؟')) return;
+      let note = '';
+      if (approve) {
+        if (!confirm('قبول الطلب وإضافة النقاط إلى رصيد اللاعب؟')) return;
+      } else {
+        const answer = prompt('سبب الرفض (سيظهر للاعب):');
+        if (answer === null) return;
+        note = answer.trim();
+        if (!note) return toast('اكتب سبب الرفض', 'bad');
+      }
       el.disabled = true;
       try {
-        const { points: added } = await api(`admin/deposits/${el.dataset.id}`, { approve });
+        const { points: added } = await api(`admin/deposits/${el.dataset.id}`, { approve, note });
         toast(approve ? `قُبل الطلب وأُضيف ${points(added)} نقطة` : 'رُفض الطلب', 'good');
       } finally {
         await reload();
       }
+    },
+    'ticket-preset'(el) {
+      const area = el.closest('form').querySelector('[name=reply]');
+      area.value = el.dataset.text;
+      area.focus();
     },
     async 'deposit-receipt'(el) {
       const id = Number(el.dataset.id);

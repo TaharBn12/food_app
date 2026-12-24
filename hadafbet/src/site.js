@@ -29,6 +29,11 @@ export function createSite(db, wallet) {
   }
 
   const messages = () => db.all('SELECT id, title, body, link, created_at FROM messages ORDER BY id DESC LIMIT 50');
+  const notices = (userId) => db.all(
+    'SELECT id, title, body, link, created_at FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 50', userId);
+  const notify = (userId, title, body, link = null) => db.run(
+    'INSERT INTO notifications (user_id, title, body, link, created_at) VALUES ($1,$2,$3,$4,$5)',
+    userId, title, body, link, Date.now());
   async function postMessage(body) {
     const title = need(body.title, 80, 'title', 'اكتب عنوانًا لا يتجاوز 80 حرفًا');
     const text = need(body.body, 1000, 'body', 'اكتب نص الرسالة');
@@ -38,7 +43,10 @@ export function createSite(db, wallet) {
     await db.run('INSERT INTO messages (title, body, link, created_at) VALUES ($1,$2,$3,$4)', title, text, link || null, Date.now());
   }
   const removeMessage = (id) => db.run('DELETE FROM messages WHERE id = $1', id);
-  const markRead = (userId) => db.run('UPDATE users SET read_message = (SELECT COALESCE(MAX(id), 0) FROM messages) WHERE id = $1', userId);
+  const markRead = (userId) => db.tx(async () => {
+    await db.run('UPDATE users SET read_message = (SELECT COALESCE(MAX(id), 0) FROM messages) WHERE id = $1', userId);
+    await db.run('UPDATE notifications SET read_at = $1 WHERE user_id = $2 AND read_at IS NULL', Date.now(), userId);
+  });
 
   const tickets = (userId) => db.all('SELECT id, body, reply, created_at, replied_at FROM tickets WHERE user_id = $1 ORDER BY id DESC LIMIT 30', userId);
   const allTickets = () => db.all(
@@ -55,8 +63,12 @@ export function createSite(db, wallet) {
   }
   async function reply(id, body) {
     const text = need(body.reply, 1000, 'reply', 'اكتب الرد');
-    const row = await db.get('UPDATE tickets SET reply = $1, replied_at = $2 WHERE id = $3 RETURNING id', text, Date.now(), id);
-    if (!row) throw new AppError('السؤال غير موجود', 404);
+    return db.tx(async () => {
+      const row = await db.get('UPDATE tickets SET reply = $1, replied_at = $2 WHERE id = $3 RETURNING id, user_id', text, Date.now(), id);
+      if (!row) throw new AppError('السؤال غير موجود', 404);
+      await notify(row.user_id, 'رد على سؤالك في الدعم', `رد فريق الدعم على سؤالك: ${text.slice(0, 300)}`, 'support.html');
+      return { userId: row.user_id };
+    });
   }
 
   const promos = () => db.all('SELECT code, amount, max_uses, uses, expires_at, active FROM promo_codes ORDER BY created_at DESC LIMIT 100');
@@ -91,5 +103,5 @@ export function createSite(db, wallet) {
     });
   }
 
-  return { load, get, save, messages, postMessage, removeMessage, markRead, tickets, allTickets, ask, reply, promos, createPromo, setPromo, redeem };
+  return { load, get, save, messages, notices, notify, postMessage, removeMessage, markRead, tickets, allTickets, ask, reply, promos, createPromo, setPromo, redeem };
 }

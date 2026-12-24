@@ -110,6 +110,14 @@ test('every page is its own file and its links and assets exist', async (t) => {
   assert.match(await missing.text(), /<base href="\/">/);
 });
 
+test('health reports the server and the database', async (t) => {
+  const { base } = await serve(t);
+  const body = await (await fetch(`${base}/api/health`)).json();
+  assert.equal(body.ok, true);
+  assert.equal(body.db, true);
+  assert.ok(body.now > 0);
+});
+
 test('the crash game is readable by all, playable when signed in, and its code is served', async (t) => {
   const { base, post } = await serve(t);
   assert.equal((await (await fetch(`${base}/api/crash`)).json()).phase, 'idle');
