@@ -282,7 +282,7 @@ function lead() {
   if (leading) return new Promise(() => {});
   leading = true;
   restore();
-  createEspn({ store: feed, daysAhead: 4, lastFull, onFull: (at) => { lastFull = at; save(); } }).start().then(firstData);
+  createEspn({ store: feed, daysAhead: 7, lastFull, onFull: (at) => { lastFull = at; save(); } }).start().then(firstData);
   return new Promise(() => {}); // hold the lock until the page closes
 }
 channel?.addEventListener('message', ({ data: { type, data } }) => {

@@ -89,7 +89,7 @@ export function createMatchStore(db, { onChange = () => {}, onFinished = async (
   function list(now = Date.now()) {
     const all = [...rows.values()];
     return [
-      ...all.filter((m) => !over(m) && m.startsAt < now + 7 * DAY).sort((a, b) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1)).slice(0, 3000),
+      ...all.filter((m) => !over(m) && m.startsAt < now + 70 * DAY).sort((a, b) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1)).slice(0, 5000),
       ...all.filter((m) => m.status === 'finished').sort((a, b) => b.startsAt - a.startsAt).slice(0, 400),
     ].map(serialize);
   }
