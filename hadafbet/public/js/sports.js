@@ -30,6 +30,7 @@ export function sportsPage(status) {
       const list = byStatus(status).filter(startsWithin(within));
       const query = live ? 'when=live' : `when=soon${within ? `&within=${within}` : ''}`;
       return html`${!live && html`<div class="within swipe" data-swipe="within" role="group" aria-label="تبدأ خلال">${WITHIN.map(([minutes, name]) => html`<button data-action="within" data-minutes="${minutes}" aria-pressed="${minutes === within}">${name}</button>`)}</div>`}
+        <a class="btn wide all-leagues" href="leagues.html">كل بطولات كرة القدم حسب الدولة</a>
         ${listOr([...groupBy(list, (m) => m.sport)].sort((a, b) => rank(a[0]) - rank(b[0])), (groups) => html`<ul class="sport-rows">${groups.map(([sport, matches]) => html`<li>
           <a href="sport.html?sport=${sport}&${query}">${icon(sport)}<span>${SPORTS[sport] ?? SPORTS.other}</span><b class="num">${matches.length}</b></a></li>`)}</ul>`,
           live ? 'لا توجد مباريات جارية الآن.' : 'لا توجد مباريات قادمة في هذه المدة.')}`;

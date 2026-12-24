@@ -16,6 +16,7 @@ import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
 import { createDetails } from './shared/details.js';
+import { createCatalog } from './shared/catalog.js';
 import { createSite } from './site.js';
 import { createCrashGame } from './crash.js';
 
@@ -43,7 +44,7 @@ function createLimiter() {
   };
 }
 
-export function createApp(db, { mail = createMailer(config.mail), details = createDetails() } = {}) {
+export function createApp(db, { mail = createMailer(config.mail), details = createDetails(), catalog } = {}) {
   const clients = new Set();
   const send = (client, event, data) => client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
@@ -63,6 +64,12 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     for (const c of clients) if (c.userId === userId) send(c, 'settled', data);
   });
   const games = createGames(db, wallet, referrals);
+  let lists = catalog;
+  /** Competitions are listed and read on demand from ESPN only. */
+  const needCatalog = () => {
+    if (config.provider !== 'espn') throw new AppError('قائمة البطولات غير متاحة مع هذا المصدر', 503);
+    return (lists ??= createCatalog({ store: matches }));
+  };
   const crash = createCrashGame(db, wallet, referrals, {
     emit: (state) => broadcast('crash', state),
     notify: (userId, data) => { for (const c of clients) if (c.userId === userId) send(c, 'crash-you', data); },
@@ -150,7 +157,19 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return { known: await referrals.trackClick(body.code, ip) };
     }],
     ['GET', /^\/api\/me$/, true, ({ user }) => ({ user })],
-    ['GET', /^\/api\/matches\/([\w-]+)$/, false, async ({ param }) => {
+    ['GET', /^\/api\/leagues$/, false, async () => ({ leagues: await needCatalog().leagues() })],
+    ['GET', /^\/api\/leagues\/([\w.-]+)$/, false, async ({ param, ip }) => {
+      limit(`leagues|${ip}`, 60, 60_000);
+      const { league, ids } = await needCatalog().matches(param);
+      return { league, matches: ids.map((id) => matches.find(id)).filter(Boolean).map(matches.serialize) };
+    }],
+    ['GET', /^\/api\/matches\/([\w-]+)$/, false, async ({ param, ip }) => {
+      const found = matches.find(param);
+      // A match far ahead is only priced when asked for.
+      if (found?.meta?.slug && found.status === 'upcoming' && !matches.isOpen(found) && config.provider === 'espn') {
+        limit(`leagues|${ip}`, 60, 60_000);
+        await needCatalog().matches(found.meta.slug).catch(() => {});
+      }
       const match = matches.find(param);
       if (!match) throw new AppError('المباراة غير موجودة', 404);
       return { match: matches.serialize(match), history: await matches.history(param) };
