@@ -9,7 +9,7 @@ export const state = {
 /** Used until the server answers, or when it runs an older version. */
 export const SITE_DEFAULTS = {
   announcement: '', banner: { title: 'توقّع مباريات اليوم مجانًا', text: 'سجّل وابدأ بـ 10,000 نقطة افتراضية.' }, topLeagues: [], hidden: [], disabledGames: [], daily: [],
-  bettingOpen: true, support: { email: '', telegram: '' }, info: '',
+  bettingOpen: true, support: { email: '', telegram: '' }, depositAccounts: {}, info: '',
 };
 state.site = SITE_DEFAULTS;
 export const shows = (section) => !state.site.hidden.includes(section);

@@ -1,11 +1,15 @@
 import { api, html, points, shortDate, toast } from '../util.js';
 import { panels, saveContent } from '../admin-content.js';
+import { CURRENCIES, depositPoints } from '../shared/deposits.js';
 import { draw, reload, start } from '../shell.js';
 
-const TABS = [['users', 'المستخدمون'], ['content', 'المحتوى'], ['messages', 'الرسائل'], ['support', 'الدعم'], ['promos', 'الهدايا']];
+const TABS = [['users', 'المستخدمون'], ['deposits', 'الإيداع'], ['content', 'المحتوى'], ['messages', 'الرسائل'], ['support', 'الدعم'], ['promos', 'الهدايا']];
+const STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
+const BADGE = { pending: 'pending', approved: 'won', rejected: 'lost' };
 let tab = TABS.some(([id]) => `#${id}` === location.hash) ? location.hash.slice(1) : 'users';
 let search = '';
 let page = 0;
+const receipts = new Map();
 
 const when = (at) => html`<bdi dir="ltr">${shortDate(at)}</bdi>`;
 const mark = (user) => html`${user.blocked && html`<span class="badge lost">موقوف</span>`}${user.admin && html`<span class="badge won">مدير</span>`}
@@ -36,17 +40,29 @@ const usersTab = (d) => html`<section class="panel"><dl class="stats">${[
     ['المستخدمون', d.counts.users], ['جدد خلال 24 ساعة', d.counts.today], ['بريد مؤكد', d.counts.verified], ['موقوفون', d.counts.blocked],
     ['التوقعات', d.counts.bets], ['توقعات مفتوحة', d.counts.openBets], ['نقاط لدى المستخدمين', points(d.counts.points)],
   ].map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></section>${mailBox(d.mail)}${heldBox(d.held)}${usersBox(d)}`;
+const depositsBox = ({ deposits }) => html`<section class="panel"><h2>طلبات الإيداع</h2>${deposits.length
+  ? html`<p class="lead">اقبل الطلب بعد التأكد من الوصل ليُضاف الرصيد إلى حساب اللاعب، أو ارفضه.</p>
+    <div class="table-wrap"><table><thead><tr><th>اللاعب</th><th>الطريقة</th><th>المبلغ</th><th>النقاط</th><th>رقم RIP</th><th>معرّف المعاملة</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>${deposits.map((d) => html`<tr><td><bdi>${d.username}</bdi> <small class="muted">#${d.user_id}</small></td>
+      <td><bdi>${d.method}</bdi></td><td><bdi dir="ltr">${points(d.amount)} ${CURRENCIES[d.currency].label}</bdi></td>
+      <td>${points(d.status === 'pending' ? depositPoints(d.amount, d.currency) : d.points)}</td>
+      <td><bdi dir="ltr">${d.rip}</bdi></td><td><bdi dir="ltr">${d.txid}</bdi></td><td>${when(d.created_at)}</td>
+      <td><span class="badge ${BADGE[d.status]}">${STATUS[d.status]}</span></td>
+      <td class="row-actions">${d.status === 'pending' && html`<button class="btn primary" data-action="deposit-review" data-id="${d.id}" data-approve="1">قبول</button><button class="btn" data-action="deposit-review" data-id="${d.id}">رفض</button>`}
+        <button class="btn" data-action="deposit-receipt" data-id="${d.id}">${receipts.has(d.id) ? 'إخفاء الوصل' : 'عرض الوصل'}</button></td></tr>
+      ${receipts.has(d.id) && html`<tr><td colspan="9"><img class="receipt" src="${receipts.get(d.id)}" alt="صورة الوصل"></td></tr>`}`)}</tbody></table></div>`
+  : html`<p class="empty">لا توجد طلبات إيداع بعد.</p>`}</section>`;
 const waiting = (d) => d.tickets.filter((t) => !t.reply).length;
 
 start({
   auth: 'user',
   parent: 'menu',
   async load() {
-    const [overview, list, content] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content')]);
-    return { ...overview, ...list, ...content };
+    const [overview, list, content, depositList] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content'), api('admin/deposits')]);
+    return { ...overview, ...list, ...content, ...depositList };
   },
-  render: (d) => html`<div class="filters swipe" role="group">${TABS.map(([id, name]) => html`<button data-action="tab" data-tab="${id}" aria-pressed="${id === tab}">${name}${id === 'support' && waiting(d) > 0 && ` (${waiting(d)})`}</button>`)}</div>
-    ${tab === 'users' ? usersTab(d) : panels[tab](d)}`,
+  render: (d) => html`<div class="filters swipe" role="group">${TABS.map(([id, name]) => html`<button data-action="tab" data-tab="${id}" aria-pressed="${id === tab}">${name}${id === 'support' && waiting(d) > 0 && ` (${waiting(d)})`}${id === 'deposits' && d.counts.pendingDeposits > 0 && ` (${d.counts.pendingDeposits})`}</button>`)}</div>
+    ${tab === 'users' ? usersTab(d) : tab === 'deposits' ? depositsBox(d) : panels[tab](d)}`,
   async submit(form) {
     if (form.dataset.form) {
       await saveContent(form);
@@ -76,6 +92,31 @@ start({
       } finally {
         await reload();
       }
+    },
+    async 'deposit-review'(el) {
+      const approve = el.dataset.approve === '1';
+      if (!confirm(approve ? 'قبول الطلب وإضافة النقاط إلى رصيد اللاعب؟' : 'رفض طلب الإيداع؟')) return;
+      el.disabled = true;
+      try {
+        const { points: added } = await api(`admin/deposits/${el.dataset.id}`, { approve });
+        toast(approve ? `قُبل الطلب وأُضيف ${points(added)} نقطة` : 'رُفض الطلب', 'good');
+      } finally {
+        await reload();
+      }
+    },
+    async 'deposit-receipt'(el) {
+      const id = Number(el.dataset.id);
+      if (receipts.has(id)) {
+        receipts.delete(id);
+        return draw();
+      }
+      el.disabled = true;
+      try {
+        receipts.set(id, (await api(`admin/deposits/${id}/receipt`)).receipt);
+      } finally {
+        el.disabled = false;
+      }
+      draw();
     },
     async block(el) {
       const blocked = el.dataset.blocked === '1';

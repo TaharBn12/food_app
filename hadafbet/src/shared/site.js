@@ -1,4 +1,6 @@
 /** What an admin can change without touching the code. Shared by the server and the browser-only version. */
+import { DEPOSIT_METHODS } from './deposits.js';
+
 export const SECTIONS = ['daily', 'results', 'games', 'favorites', 'referrals', 'promo', 'support'];
 export const GAME_IDS = ['rocket', 'dice', 'penalty'];
 
@@ -11,6 +13,7 @@ export const DEFAULT_SITE = {
   daily: [],
   bettingOpen: true,
   support: { email: '', telegram: '' },
+  depositAccounts: {},
   info: 'هدف بت موقع توقعات رياضية للتسلية. كل اللعب بنقاط افتراضية بلا قيمة مالية: لا إيداع ولا سحب ولا جوائز مالية. للبالغين 18 سنة فأكثر.',
 };
 
@@ -32,6 +35,7 @@ export function cleanSite(input = {}) {
     daily: list(s.daily, 12, (v) => /^[\w-]+$/.test(v)),
     bettingOpen: s.bettingOpen !== false,
     support: { email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '', telegram: /^\w{4,32}$/.test(telegram) ? telegram : '' },
+    depositAccounts: Object.fromEntries(DEPOSIT_METHODS.map((m) => [m.name, text(s.depositAccounts?.[m.name], 60)])),
     info: text(s.info, 4000),
   };
 }

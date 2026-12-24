@@ -1,5 +1,6 @@
 import { api, html, shortDate, toast } from './util.js';
 import { SITE_DEFAULTS, byStatus, leagueName, state } from './state.js';
+import { CURRENCIES, DEPOSIT_METHODS } from './shared/deposits.js';
 
 const when = (at) => html`<bdi dir="ltr">${shortDate(at)}</bdi>`;
 const input = (name, label, value = '', attrs = '') => html`<div class="field"><label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" value="${value}" dir="auto" aria-describedby="e-${name}" ${attrs}><small id="e-${name}"></small></div>`;
@@ -34,6 +35,10 @@ export const panels = {
       input('email', 'بريد الدعم', s.support.email, html`type="email"`),
       input('telegram', 'معرّف تيليغرام', s.support.telegram, html`maxlength="33"`),
       area('info', 'نص صفحة المعلومات', s.info, 6),
+    ])}
+    ${form('deposit', 'حسابات الدفع', [
+      html`<p class="lead">رقم الحساب أو المحفظة الذي يحوّل إليه اللاعب في كل طريقة. اتركه فارغًا لإيقاف الطريقة.</p>`,
+      ...DEPOSIT_METHODS.map((m, i) => input(`pay-${i}`, `${m.name} (${CURRENCIES[m.currency].label})`, s.depositAccounts?.[m.name] ?? '', html`maxlength="60" dir="ltr"`)),
     ])}`;
   },
   messages: (d) => html`${form('message', 'رسالة إلى كل المستخدمين', [
@@ -67,6 +72,10 @@ const SAVE = {
   }),
   daily: (el) => site({ daily: checked(el, 'daily') }),
   contact: (el) => { const v = values(el); return site({ support: { email: v.email, telegram: v.telegram }, info: v.info }); },
+  deposit: (el) => {
+    const v = values(el);
+    return site({ depositAccounts: Object.fromEntries(DEPOSIT_METHODS.map((m, i) => [m.name, v[`pay-${i}`] ?? ''])) });
+  },
   message: (el) => api('admin/messages', values(el)),
   reply: (el) => api(`admin/tickets/${el.dataset.id}`, values(el)),
   promo: (el) => api('admin/promos', values(el)),
