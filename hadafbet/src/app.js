@@ -12,6 +12,7 @@ import { createAuth } from './auth.js';
 import { createMatchStore } from './matches.js';
 import { createBetting } from './betting.js';
 import { createGames } from './games.js';
+import { createSlots } from './games/slots.js';
 import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
@@ -72,6 +73,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     for (const c of clients) if (c.userId === userId) send(c, 'settled', data);
   });
   const games = createGames(db, wallet, referrals);
+  const slots = createSlots(db, wallet, auth);
   let lists = catalog;
   /** Competitions are listed and read on demand from ESPN only. */
   const needCatalog = () => {
@@ -356,6 +358,11 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       if (site.get().disabledGames.includes(param)) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
       return games.play(user.id, param, body);
     }],
+    ['POST', /^\/api\/slots\/spin$/, true, ({ user, body }) => {
+      limit(`slots|${user.id}`, 60, 60_000);
+      if (site.get().disabledGames.includes('slots')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
+      return slots.spin(user.id, body);
+    }],
     ['GET', /^\/api\/casino\/games$/, false, async ({ query }) => {
       if (!hub88.configured) return { games: [], configured: false };
       const games = await casino.listGames({ product_code: query.get('product') || undefined });
@@ -486,5 +493,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88 });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88, slots });
 }

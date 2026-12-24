@@ -9,6 +9,7 @@ const GAMES = {
   rocket: { name: 'كراش', text: 'اسحب قبل أن ينفجر' },
   dice: { name: 'النرد', text: 'ارمِ نردين وتوقع المجموع', go: 'ارمِ النردين' },
   penalty: { name: 'ضربة جزاء', text: 'اختر الزاوية وسدد بعيدًا عن الحارس', go: 'سدد' },
+  slots: { name: 'سلوتس', text: '5 بكرات، 20 خط، wild و scatter', go: 'دوّر' },
 };
 export const gameCards = () => html`<div class="games">${Object.entries(GAMES).filter(([id]) => !state.site.disabledGames.includes(id)).map(([id, g]) => html`<a class="game-card ${id}" href="${id}.html">
   <img src="img/${id}.webp" alt="" width="420" height="420"><strong>${g.name}</strong><span>${g.text}</span></a>`)}</div>`;

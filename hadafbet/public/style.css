@@ -779,3 +779,10 @@ textarea[aria-invalid] { border-color: var(--red); }
 .all-leagues { margin-bottom: 10px; }
 .within a { flex: none; display: flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; }
 .within a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+.slots-reels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
+.slot-col { display: grid; gap: 6px; }
+.slot-cell { background: var(--card); border-radius: 10px; padding: 10px; text-align: center; font-size: 22px; font-weight: 700; min-height: 48px; display: flex; align-items: center; justify-content: center; }
+.slot-cell.wild { background: #ffd25a; color: #000; }
+.slot-cell.scatter { background: #ff7fb0; color: #fff; }
+.slots-controls { display: grid; gap: 8px; margin: 12px 0; }
