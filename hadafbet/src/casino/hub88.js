@@ -21,7 +21,7 @@ export function createHub88({ baseUrl, operatorId, privateKey, publicKey } = {})
     return data;
   }
   function verify(rawBody, signature) {
-    if (!publicKey || !signature) return !publicKey; // dev mode when no key configured
+    if (!publicKey || !signature) return false;
     try {
       const verifier = crypto.createVerify('RSA-SHA256');
       verifier.update(rawBody);
@@ -32,7 +32,7 @@ export function createHub88({ baseUrl, operatorId, privateKey, publicKey } = {})
     }
   }
   return {
-    configured: Boolean(operatorId && privateKey),
+    configured: Boolean(operatorId && privateKey && publicKey),
     baseUrl: base,
     verify,
     async listGames(filters = {}) {
