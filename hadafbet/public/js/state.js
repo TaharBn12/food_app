@@ -14,7 +14,13 @@ export const SITE_DEFAULTS = {
 state.site = SITE_DEFAULTS;
 export const shows = (section) => !state.site.hidden.includes(section);
 
-export const SPORTS = { football: 'كرة القدم', basketball: 'كرة السلة', handball: 'كرة اليد', other: 'رياضات أخرى' };
+export const SPORTS = {
+  football: 'كرة القدم', tennis: 'التنس', basketball: 'كرة السلة', hockey: 'هوكي الجليد', volleyball: 'الكرة الطائرة', baseball: 'البيسبول',
+  handball: 'كرة اليد', american_football: 'كرة القدم الأمريكية', australian_football: 'كرة القدم الأسترالية', rugby: 'الرغبي', rugby_league: 'رغبي الدوري',
+  mma: 'الفنون القتالية المختلطة', lacrosse: 'اللاكروس', field_hockey: 'هوكي الميدان', water_polo: 'كرة الماء', other: 'رياضات أخرى',
+};
+/** The order of the sports list. */
+export const SPORT_ORDER = Object.keys(SPORTS);
 
 /** Shown first and in this order; every other competition keeps its original name. */
 const LEAGUES = {
@@ -25,7 +31,7 @@ const LEAGUES = {
   'Portuguese Primeira Liga': 'الدوري البرتغالي', 'Dutch Eredivisie': 'الدوري الهولندي', 'Turkish Super Lig': 'الدوري التركي', 'Belgian Pro League': 'الدوري البلجيكي',
   'Scottish Premiership': 'الدوري الاسكتلندي', 'Greek Super League': 'الدوري اليوناني', 'EFL Championship': 'دوري البطولة الإنجليزية',
   'English FA Cup': 'كأس الاتحاد الإنجليزي', 'English Carabao Cup': 'كأس الرابطة الإنجليزية', 'Spanish Copa del Rey': 'كأس ملك إسبانيا', 'Coppa Italia': 'كأس إيطاليا',
-  'French Coupe de France': 'كأس فرنسا', 'EFL League One': 'الدرجة الأولى الإنجليزية', 'EFL League Two': 'الدرجة الثانية الإنجليزية',
+  'French Coupe de France': 'كأس فرنسا', 'National Hockey League': 'دوري الهوكي NHL', 'National Football League': 'دوري NFL', 'Major League Baseball': 'دوري البيسبول MLB', 'EFL League One': 'الدرجة الأولى الإنجليزية', 'EFL League Two': 'الدرجة الثانية الإنجليزية',
 };
 const ORDER = Object.keys(LEAGUES);
 export const leagueName = (league) => LEAGUES[league] ?? (league === 'Club Friendly' ? 'مباريات ودية' : league);

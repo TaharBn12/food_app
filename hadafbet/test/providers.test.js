@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
-import { createEspn, decimal, espnDay, parseEvent } from '../src/shared/espn.js';
+import { createEspn, decimal, espnDay, parseBoard, parseEvent } from '../src/shared/espn.js';
 import { createOddsApi, mergeFeed, normalizeOdds } from '../src/providers/the-odds-api.js';
 
 const quiet = { warn() {}, error() {} };
@@ -54,10 +54,11 @@ test('ESPN: a bet goes from real price to payout, and betting closes at kick-off
   const espn = createEspn({ store: t.app.matches, daysAhead: 0, log: quiet, fetchImpl: async (url) => {
     urls.push(url);
     if (url.includes('basketball')) return new Response('', { status: 503 });
-    return Response.json({ events });
+    return Response.json({ events: url.includes('/soccer/') ? events : [] });
   } });
   await espn.poll();
-  assert.equal(t.app.matches.list().length, 1); // no price, not shown
+  // the one without a published price gets ours
+  assert.deepEqual(t.app.matches.list().map((m) => [m.id, m.computed]).sort(), [['espn-1', false], ['espn-2', true]]);
   await t.bet(user, 100, [t.pick('espn-1', 'home', 2.2)]);
   events = [espnEvent({ date: Date.now() - 60_000, state: 'in', period: 1, clock: "1'" })];
   await t.app.matches.upsert('espn', [parseEvent(events[0], 'football')]);
@@ -139,4 +140,28 @@ test('switching provider voids open bets on the old one', async () => {
   await t.bet(user, 100, [t.pick('m1', 'home', 2)]);
   await t.app.matches.retireOthers('the-odds-api');
   assert.equal(await t.balance(user), 10_000);
+});
+
+test('ESPN: tennis sets, fights, other sports and computed prices', () => {
+  const soon = new Date(Date.now() + 3_600_000).toISOString();
+  const day = espnDay(Date.parse(soon));
+  const player = (homeAway, name, rank) => ({ homeAway, athlete: { displayName: name }, curatedRank: { current: rank }, linescores: [] });
+  const game = (state, competitors, over = {}) => ({ id: '77', date: soon, status: { type: { state, completed: state === 'post', name: 'STATUS_FINAL', ...over } }, competitors });
+  const tour = (g) => parseBoard({ leagues: [{ abbreviation: 'ATP' }], events: [{ id: '865-2026', name: 'Open', groupings: [{ competitions: [g] }] }] }, ['tennis', 'tennis/atp'], day)[0];
+  const next = tour(game('pre', [player('home', 'A', 2), player('away', 'B', 90)]));
+  assert.deepEqual([next.id, next.league, next.meta.computed], ['espn-tennis-77', 'ATP · Open', true]);
+  assert.ok(next.markets.h2h.home < next.markets.h2h.away && !next.markets.h2h.draw);
+  const sets = (homeAway, won) => ({ ...player(homeAway, homeAway, 1), linescores: won.map((winner) => ({ winner })) });
+  const done = tour(game('post', [sets('home', [true, false, true]), sets('away', [false, true, false])]));
+  assert.deepEqual([done.status, done.homeScore, done.awayScore], ['finished', 2, 1]);
+  assert.equal(tour(game('post', [sets('home', [true]), sets('away', [false])], { name: 'STATUS_RETIRED' })).status, 'cancelled');
+
+  const fighter = (order, winner) => ({ order, winner, athlete: { displayName: `F${order}` }, records: [{ summary: '16-10-0' }] });
+  const [fight] = parseBoard({ leagues: [{ name: 'UFC' }], events: [{ id: '9', competitions: [game('post', [fighter(2, true), fighter(1, false)])] }] }, ['mma', 'mma/ufc'], day);
+  assert.deepEqual([fight.id, fight.home, fight.homeScore, fight.awayScore], ['espn-mma-77', 'F1', 0, 1]);
+
+  const club = (homeAway, summary) => ({ homeAway, score: '0', team: { id: homeAway, displayName: homeAway }, records: [{ summary }] });
+  const [ice] = parseBoard({ leagues: [{ name: 'National Hockey League' }], events: [{ id: '5', competitions: [game('pre', [club('home', '20-5-3'), club('away', '6-22-2')])] }] }, ['hockey', 'hockey/nhl'], day);
+  assert.deepEqual([ice.id, ice.sport, ice.league, ice.meta.path], ['espn-hockey-5', 'hockey', 'National Hockey League', 'hockey/nhl']);
+  assert.ok(ice.markets.h2h.home > 1 && ice.markets.h2h.home < ice.markets.h2h.away);
 });

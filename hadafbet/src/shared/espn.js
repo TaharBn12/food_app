@@ -3,9 +3,37 @@
  * scoreboards. They need no key and allow browsers, but ESPN does not document
  * or guarantee them. Shared by the server and the browser-only version.
  */
+import { computedPrices } from './pricing.js';
+
 const HOST = 'https://site.api.espn.com/apis/site/v2/sports';
-const FEEDS = [['football', 'soccer/all'], ['basketball', 'basketball/nba']];
 const DAY = 86_400_000;
+
+/**
+ * Every head-to-head scoreboard ESPN has: [our sport, path, query]. `soccer/all` holds all
+ * football competitions; other sports are listed league by league. Golf and racing have no
+ * two sides, and cricket is filed under series numbers that change, so they are left out.
+ */
+const feeds = (sport, base, names, query = '') => names.split(' ').map((name) => [sport, `${base}/${name}`, query]);
+export const FEEDS = [
+  ['football', 'soccer/all', ''],
+  ...feeds('tennis', 'tennis', 'atp wta'),
+  ...feeds('basketball', 'basketball', 'nba wnba nba-development nbl fiba mens-olympics-basketball womens-olympics-basketball'),
+  ...feeds('basketball', 'basketball', 'mens-college-basketball womens-college-basketball', '&groups=50'),
+  ...feeds('hockey', 'hockey', 'nhl pwhl mens-college-hockey womens-college-hockey hockey-world-cup olympics-mens-ice-hockey olympics-womens-ice-hockey'),
+  ...feeds('volleyball', 'volleyball', 'mens-college-volleyball womens-college-volleyball'),
+  ...feeds('baseball', 'baseball', 'mlb college-baseball college-softball caribbean-series dominican-winter-league mexican-winter-league puerto-rican-winter-league venezuelan-winter-league world-baseball-classic olympics-baseball'),
+  ...feeds('american_football', 'football', 'nfl cfl ufl'),
+  ...feeds('american_football', 'football', 'college-football', '&groups=80'),
+  ...feeds('australian_football', 'australian-football', 'afl'),
+  ...feeds('rugby', 'rugby', '268565 164205 180659 244293 271937 272073 267979 270557 270559 2009 17567 242041 289271 289272 289277 289279 270555 270563 236461 289274 282 283 289237 289262 289234'),
+  ...feeds('rugby_league', 'rugby-league', '3'),
+  ...feeds('mma', 'mma', 'ufc pfl'),
+  ...feeds('lacrosse', 'lacrosse', 'pll nll mens-college-lacrosse womens-college-lacrosse'),
+  ...feeds('field_hockey', 'field-hockey', 'womens-college-field-hockey'),
+  ...feeds('water_polo', 'water-polo', 'mens-college-water-polo womens-college-water-polo'),
+];
+/** Matches saved before each one remembered its feed. */
+const OLD_PATHS = { football: 'soccer/all', basketball: 'basketball/nba' };
 
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** ESPN files matches under their US Eastern date. */
@@ -44,36 +72,68 @@ function ninetyMinutes(game, home, away) {
 }
 
 const PERIODS = { football: { 1: 'الشوط الأول', 2: 'الشوط الثاني' }, basketball: { 1: 'الربع 1', 2: 'الربع 2', 3: 'الربع 3', 4: 'الربع 4' } };
+const PERIOD_NAMES = { hockey: 'الفترة', american_football: 'الربع', australian_football: 'الربع', water_polo: 'الربع', lacrosse: 'الربع', field_hockey: 'الربع', tennis: 'المجموعة', mma: 'الجولة', baseball: 'الشوط', volleyball: 'الشوط', rugby: 'الشوط', rugby_league: 'الشوط' };
 
-/** Turns one ESPN event into our match, or null if it cannot be shown. */
-export function parseEvent(event, sport) {
-  const game = event.competitions?.[0];
-  const home = game?.competitors?.find((c) => c.homeAway === 'home');
-  const away = game?.competitors?.find((c) => c.homeAway === 'away');
-  const startsAt = Date.parse(event.date);
-  if (!home?.team || !away?.team || !Number.isFinite(startsAt)) return null;
+/** "2026-27-english-premier-league" → "English Premier League" */
+const fromSlug = (slug) => slug?.replace(/^[\d-]+/, '').split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+const nameOf = (c) => c?.team?.displayName ?? c?.athlete?.displayName ?? c?.roster?.displayName;
+/** Sets won in tennis, the winner alone in a fight, the score everywhere else. */
+function scoreOf(c, sport) {
+  if (sport === 'tennis') return (c.linescores ?? []).filter((set) => set.winner).length;
+  if (sport === 'mma') return c.winner ? 1 : 0;
+  return Number(c.score);
+}
+
+/**
+ * Turns one ESPN game into our match, or null if it cannot be shown. A tournament or
+ * a fight night holds many games, which are passed here one at a time as `game`.
+ */
+export function parseEvent(event, sport, { path = OLD_PATHS[sport], league, game = event.competitions?.[0], now = Date.now() } = {}) {
+  const sides = game?.competitors ?? [];
+  const side = (name, order) => sides.find((c) => (c.homeAway ? c.homeAway === name : c.order === order));
+  const home = side('home', 1);
+  const away = side('away', 2);
+  const startsAt = Date.parse(game?.date ?? event.date);
+  const names = [nameOf(home), nameOf(away)];
+  if (!names[0] || !names[1] || names.includes('TBD') || !Number.isFinite(startsAt)) return null;
   const { type, period, displayClock } = game.status;
-  const badge = (team) => (team.logo?.startsWith('https://a.espncdn.com/') ? team.logo : null);
-  const match = {
-    id: `espn-${event.id}`, sport, league: sport === 'basketball' ? 'NBA' : (game.altGameNote || event.season?.slug || 'Football'),
-    home: home.team.displayName, away: away.team.displayName, homeLogo: badge(home.team), awayLogo: badge(away.team),
-    startsAt, status: 'upcoming', homeScore: null, awayScore: null, minute: null, detail: null,
-    markets: parseMarkets(game.odds?.[0], sport),
+  const badge = (c) => {
+    const url = c.team?.logo ?? c.athlete?.flag?.href;
+    return url?.startsWith('https://a.espncdn.com/') ? url : null;
   };
-  if (type.state === 'pre') return game.timeValid === false ? { ...match, markets: {} } : match;
+  // Football and the NBA keep their short ids, so bets placed before still find them.
+  const prefix = path === OLD_PATHS[sport] ? '' : `${sport.replaceAll('_', '')}-`;
+  const match = {
+    id: `espn-${prefix}${event.groupings || sport === 'mma' ? game.id : event.id}`, sport,
+    league: league ?? (sport === 'basketball' ? 'NBA' : (game.altGameNote || fromSlug(event.season?.slug) || 'Football')),
+    home: names[0], away: names[1], homeLogo: badge(home), awayLogo: badge(away),
+    startsAt, status: 'upcoming', homeScore: null, awayScore: null, minute: null, detail: null,
+    markets: parseMarkets(game.odds?.[0], sport), meta: { path },
+  };
+  if (type.state === 'pre') {
+    if (game.timeValid === false) return { ...match, markets: {} };
+    // Most competitions have no published price: ours come from the two records.
+    if (!match.markets.h2h && startsAt > now) {
+      match.markets.h2h = computedPrices(sport, home, away, game.neutralSite);
+      match.meta.computed = true;
+    }
+    return match;
+  }
 
-  Object.assign(match, { homeScore: Number(home.score), awayScore: Number(away.score), oddsAt: 0 });
+  Object.assign(match, { homeScore: scoreOf(home, sport), awayScore: scoreOf(away, sport), oddsAt: 0 });
   if (type.state === 'in') {
     // Prices stay visible as information; oddsAt 0 keeps betting closed once the match has started.
     match.status = 'live';
     const half = type.name === 'STATUS_HALFTIME';
-    match.detail = half ? 'استراحة' : PERIODS[sport][period] ?? 'وقت إضافي';
+    match.detail = half ? 'استراحة' : PERIODS[sport]?.[period] ?? (PERIOD_NAMES[sport] && period ? `${PERIOD_NAMES[sport]} ${period}` : 'وقت إضافي');
     if (sport === 'football') match.minute = Number.parseInt(displayClock, 10) || null;
-    else if (!half && displayClock) match.detail += ` · ${displayClock}`;
+    else if (!half && displayClock && sport === 'basketball') match.detail += ` · ${displayClock}`;
     return match;
   }
   match.markets = {};
   match.status = type.completed ? 'finished' : 'cancelled';
+  // A player who stops early gives no result to judge: the points go back.
+  if (sport === 'tennis' && /RETIRE|WALKOVER|FORFEIT|DEFAULT/.test(type.name)) match.status = 'cancelled';
   if (match.status === 'finished' && sport === 'football' && /AET|PEN|EXTRA/.test(type.name)) {
     // Football bets are decided after 90 minutes, when a match that went on was level.
     const goals = ninetyMinutes(game, home, away);
@@ -83,42 +143,82 @@ export function parseEvent(event, sport) {
   return match;
 }
 
+/** All the matches of one scoreboard answer for `day`. */
+export function parseBoard(data, [sport, path], day) {
+  const league = path === 'soccer/all' ? undefined : path === 'basketball/nba' ? 'NBA' : data.leagues?.[0]?.name;
+  return (data.events ?? []).flatMap((event) => {
+    if (event.groupings) { // a tennis tournament: every draw, every round
+      const name = `${data.leagues?.[0]?.abbreviation ?? ''} · ${event.name}`;
+      return event.groupings.flatMap((g) => g.competitions ?? [])
+        .filter((game) => espnDay(Date.parse(game.date)) === day)
+        .map((game) => parseEvent(event, sport, { path, league: name, game }));
+    }
+    if (sport === 'mma') return (event.competitions ?? []).map((game) => parseEvent(event, sport, { path, league, game }));
+    return parseEvent(event, sport, { path, league });
+  }).filter(Boolean);
+}
+
 /**
  * store: { active(name), upsert(name, matches) }. Every fullEvery ms it reads yesterday
  * and the coming days, then calls onFull(time); matches in play are read every liveEvery ms.
+ * A feed with nothing on (out of season, or unreachable) is left alone for quietFor ms.
  */
-export function createEspn({ store, daysAhead = 5, fullEvery = 300_000, liveEvery = 20_000, lastFull = 0, onFull = () => {}, fetchImpl = (...a) => fetch(...a), log = console }) {
+export function createEspn({ store, daysAhead = 5, fullEvery = 300_000, liveEvery = 20_000, quietFor = 3 * 3_600_000, lastFull = 0, onFull = () => {}, fetchImpl = (...a) => fetch(...a), log = console }) {
   let timer;
   let stopped = false;
+  const quiet = new Map(); // path → time it is worth asking again
 
-  async function read(sport, path, day) {
-    const response = await fetchImpl(`${HOST}/${path}/scoreboard?dates=${day}&limit=500`, { signal: AbortSignal.timeout(20_000) });
+  async function read(feed, day) {
+    const [, path, query] = feed;
+    const response = await fetchImpl(`${HOST}/${path}/scoreboard?dates=${day}&limit=1000${query}`, { signal: AbortSignal.timeout(20_000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const found = parseBoard(await response.json(), feed, day);
     const known = new Set(store.active('espn').map((m) => m.id));
-    return ((await response.json()).events ?? []).map((e) => parseEvent(e, sport)).filter(Boolean)
-      .filter((m) => m.status !== 'upcoming' || m.markets.h2h || known.has(m.id));
+    return found.filter((m) => m.status !== 'upcoming' || m.markets.h2h || known.has(m.id));
   }
 
   async function poll(now = Date.now()) {
-    const wanted = new Map(); // "path|day" → [sport, path, day]
-    const want = (feed, at) => { const day = espnDay(at); wanted.set(`${feed[1]}|${day}`, [...feed, day]); };
+    const wanted = new Map(); // "path|day" → [feed, day]
+    const want = (feed, at) => { const day = espnDay(at); wanted.set(`${feed[1]}|${day}`, [feed, day]); };
     const full = now - lastFull >= fullEvery;
-    if (full) for (const feed of FEEDS) for (const d of [...Array(daysAhead + 1).keys(), -1]) want(feed, now + d * DAY); // today first
-    const waiting = store.active('espn').filter((m) => m.startsAt <= now);
-    const gone = waiting.filter((m) => now - m.startsAt > 3 * DAY);
-    for (const m of waiting) if (!gone.includes(m)) want(FEEDS.find(([sport]) => sport === m.sport), m.startsAt);
-
-    let failures = 0;
-    for (const [sport, path, day] of wanted.values()) {
-      if (stopped) return;
-      try {
-        await store.upsert('espn', await read(sport, path, day));
-      } catch (error) {
-        failures++;
-        log.error(`ESPN ${path} ${day}: ${error.message}`);
+    if (full) {
+      // Today of every sport first, so the page fills quickly.
+      for (const d of [0, ...[...Array(daysAhead).keys()].map((i) => i + 1), -1]) {
+        for (const feed of FEEDS) if (!(quiet.get(feed[1]) > now)) want(feed, now + d * DAY);
       }
     }
-    if (full && failures < wanted.size) onFull((lastFull = now));
+    const waiting = store.active('espn').filter((m) => m.startsAt <= now);
+    const gone = waiting.filter((m) => now - m.startsAt > 3 * DAY);
+    for (const m of waiting) {
+      if (gone.includes(m)) continue;
+      const feed = FEEDS.find(([, path]) => path === (m.meta?.path ?? OLD_PATHS[m.sport]));
+      if (feed) want(feed, m.startsAt);
+    }
+
+    let failures = 0;
+    let saving = Promise.resolve(); // one write at a time
+    const busy = new Set(); // feeds that had something, or were not fully read
+    const queue = [...wanted.values()];
+    const work = async () => {
+      for (let job; !stopped && (job = queue.shift());) {
+        const [feed, day] = job;
+        try {
+          const matches = await read(feed, day);
+          if (!matches.length) continue;
+          busy.add(feed[1]);
+          await (saving = saving.catch(() => {}).then(() => store.upsert('espn', matches)));
+        } catch (error) {
+          failures++;
+          log.error(`ESPN ${feed[1]} ${day}: ${error.message}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, work));
+    if (stopped) return;
+    if (full && failures < wanted.size) {
+      for (const [, path] of FEEDS) if (!busy.has(path) && !(quiet.get(path) > now)) quiet.set(path, now + quietFor);
+      onFull((lastFull = now));
+    }
     // A match without a result after three days will not get one: give the points back.
     if (gone.length) await store.upsert('espn', gone.map((m) => ({ ...m, status: 'cancelled', markets: {} })));
   }

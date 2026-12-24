@@ -25,7 +25,7 @@ export function createMatchStore(db, { onChange = () => {}, onFinished = async (
   const serialize = (m) => ({
     id: m.id, sport: m.sport, league: m.league, home: m.home, away: m.away, homeLogo: m.homeLogo, awayLogo: m.awayLogo,
     startsAt: m.startsAt, status: m.status, homeScore: m.homeScore, awayScore: m.awayScore, minute: m.minute, detail: m.detail,
-    markets: m.markets, open: isOpen(m),
+    markets: m.markets, open: isOpen(m), computed: Boolean(m.meta?.computed),
   });
 
   async function load(now = Date.now()) {
@@ -89,8 +89,8 @@ export function createMatchStore(db, { onChange = () => {}, onFinished = async (
   function list(now = Date.now()) {
     const all = [...rows.values()];
     return [
-      ...all.filter((m) => !over(m) && m.startsAt < now + 7 * DAY).sort((a, b) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1)).slice(0, 600),
-      ...all.filter((m) => m.status === 'finished').sort((a, b) => b.startsAt - a.startsAt).slice(0, 120),
+      ...all.filter((m) => !over(m) && m.startsAt < now + 7 * DAY).sort((a, b) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1)).slice(0, 3000),
+      ...all.filter((m) => m.status === 'finished').sort((a, b) => b.startsAt - a.startsAt).slice(0, 400),
     ].map(serialize);
   }
 

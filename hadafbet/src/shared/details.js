@@ -9,6 +9,7 @@ const STATS = {
   football: ['possessionPct', 'totalShots', 'shotsOnTarget', 'wonCorners', 'foulsCommitted', 'yellowCards', 'redCards'],
   basketball: ['fieldGoalPct', 'threePointFieldGoalPct', 'totalRebounds', 'assists', 'steals', 'turnovers'],
 };
+const pathOf = (match) => match.meta?.path ?? PATHS[match.sport];
 export const NO_DETAILS = { venue: null, meetings: [], recent: [], stats: [] };
 
 const picture = (url) => (typeof url === 'string' && url.startsWith('https://a.espncdn.com/') ? url : null);
@@ -75,13 +76,14 @@ export function createDetails({ fetchImpl = (...a) => fetch(...a), max = 200, lo
   const cache = new Map(); // id → { status, until, data }
 
   async function load(match) {
-    const response = await fetchImpl(`${HOST}/${PATHS[match.sport]}/summary?event=${match.id.slice(5)}`, { signal: AbortSignal.timeout(12_000) });
+    const response = await fetchImpl(`${HOST}/${pathOf(match)}/summary?event=${match.id.split('-').at(-1)}`, { signal: AbortSignal.timeout(12_000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return parseDetails(await response.json(), match.sport);
   }
 
   return async function read(match, now = Date.now()) {
-    if (!/^espn-\d+$/.test(match.id) || !PATHS[match.sport]) return NO_DETAILS;
+    // Players have no match summary.
+    if (!/^espn-(?:[a-z]+-)?\d+$/.test(match.id) || !pathOf(match) || match.sport === 'tennis' || match.sport === 'mma') return NO_DETAILS;
     const old = cache.get(match.id);
     if (old && old.until > now && old.status === match.status) return old.data;
     const entry = { status: match.status, until: now + (KEEP[match.status] ?? MINUTE) };

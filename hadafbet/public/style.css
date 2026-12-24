@@ -699,3 +699,19 @@ details { margin-bottom: 12px; }
 .pitch.goal::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: cheer .5s ease-out 2; }
 @keyframes cheer { from { opacity: .35; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .keeper img.ready, .pitch.goal::after { animation: none !important; } }
+
+/* the sports list: live / before the match */
+.sport-title { text-align: center; }
+.sport-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 4px; margin-bottom: 10px; border-radius: 14px; background: var(--soft); }
+.sport-tabs a { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 11px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.sport-tabs [aria-current] { background: var(--accent); color: var(--on-accent); }
+.within { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 10px; scrollbar-width: none; }
+.within button { flex: none; min-height: 40px; padding: 0 18px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); }
+.within [aria-pressed=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sport-rows { display: grid; gap: 8px; }
+.sport-rows li { background: var(--card); border-radius: 18px; min-width: 0; }
+.sport-rows a { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 16px; color: var(--ink); text-decoration: none; font-weight: 600; }
+.sport-rows a svg { width: 28px; height: 28px; flex: none; color: var(--icon); }
+.sport-rows a span { flex: 1; min-width: 0; }
+.sport-rows b { min-width: 46px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); font-weight: 600; text-align: center; }
+.back-link { margin-bottom: 8px; font-size: 14px; }

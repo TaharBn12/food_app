@@ -1,6 +1,6 @@
 /** Everything the pages share: header, menus, slip, live updates and form handling. */
 import { $, $$, DEMO, REMOTE, api, groupBy, html, mount, openStream, points, showFlash, toast, visit } from './util.js';
-import { SITE_DEFAULTS, SPORTS, byStatus, leagueName, leagueRank, state } from './state.js';
+import { SITE_DEFAULTS, SPORTS, SPORT_ORDER, byStatus, leagueName, leagueRank, state } from './state.js';
 import { closeSlip, initSlip, refreshSlip, renderSlip, slipActions, toggle } from './slip.js';
 import { applyMatches } from './matches.js';
 import { icon } from './icons.js';
@@ -36,8 +36,8 @@ export function renderChrome() {
         ${tool('favorites.html', 'المفضلة', 'star', 'wide-only')}${user && tool('bets.html', 'توقعاتي', 'clock', 'wide-only')}${tool('menu.html', 'القائمة', 'menu', 'wide-only')}</div>
       <nav class="tabs" aria-label="الرئيسي">${NAV.map(link)}</nav></div>`);
   mount($('#notice'), html`${state.site.announcement && html`<p class="announce"><bdi>${state.site.announcement}</bdi></p>`}<p>${DEMO
-    ? 'المباريات والأسعار حقيقية، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
-    : 'المباريات والأسعار حقيقية، والنقاط افتراضية بلا قيمة مالية.'}
+    ? 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
+    : 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والنقاط افتراضية بلا قيمة مالية.'}
     ${state.mail && user && !user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
   mount($('#tabbar'), html`${[['index', 'الأبرز', 'fire'], ['favorites', 'المفضلة', 'star']].map(link)}
     <button data-action="slip-open"><i>${icon('ticket')}</i><span>القسيمة</span><span class="slip-count"></span></button>
@@ -53,9 +53,9 @@ function renderSidebar() {
   const [sport, league] = PAGE === 'sport' ? [params.get('sport'), params.get('league')] : [];
   mount($('#sidebar'), html`<h2>الرياضات</h2>
     ${item(PAGE === 'upcoming', 'upcoming.html', html`${icon('all')}الكل`, open.length, 'side-sport')}
-    ${[...groupBy(open, (m) => m.sport)].sort((a, b) => b[1].length - a[1].length).map(([key, list]) => html`
+    ${[...groupBy(open, (m) => m.sport)].sort((a, b) => SPORT_ORDER.indexOf(a[0]) - SPORT_ORDER.indexOf(b[0])).map(([key, list]) => html`
       ${item(sport === key && !league, `sport.html?sport=${key}`, html`${icon(key)}${SPORTS[key]}`, list.length, 'side-sport')}
-      ${[...groupBy(list, (m) => m.league)].sort((a, b) => leagueRank(a[0]) - leagueRank(b[0]) || b[1].length - a[1].length).map(([name, l]) => item(league === name, `sport.html?sport=${key}&league=${encodeURIComponent(name)}`, html`<bdi>${leagueName(name)}</bdi>`, l.length))}`)}`);
+      ${sport === key && [...groupBy(list, (m) => m.league)].sort((a, b) => leagueRank(a[0]) - leagueRank(b[0]) || b[1].length - a[1].length).slice(0, 40).map(([name, l]) => item(league === name, `sport.html?sport=${key}&league=${encodeURIComponent(name)}`, html`<bdi>${leagueName(name)}</bdi>`, l.length))}`)}`);
 }
 
 export function draw() {

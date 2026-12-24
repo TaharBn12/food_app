@@ -87,6 +87,7 @@ function view() {
       <div class="dots">${list.length > 1 && list.map((_, i) => html`<button data-action="slide" data-to="${i}" aria-label="الشريحة ${i + 1} من ${list.length}"></button>`)}</div>
     </section>
     <div class="sheet"><div class="filters swipe" data-swipe="filters" role="group" aria-label="الأسواق">${filters.map((key) => html`<button data-action="filter" data-key="${key}" aria-pressed="${key === filter}">${FILTERS[key]}</button>`)}</div></div>
+    ${m.computed && m.status === 'upcoming' && html`<p class="note">لا يوجد سعر منشور لهذه المباراة، فحسبه الموقع من سجل الطرفين. ليس سعر شركة مراهنات.</p>`}
     ${m.status === 'live' && html`<p class="note">بدأت المباراة، فأُغلق التوقع عليها. الأسعار المعروضة للاطلاع فقط.</p>`}
     ${!keys.length && filter === 'all' && html`<p class="empty box">${m.status === 'upcoming' ? 'لم تُعلن أسعار هذه المباراة بعد.' : 'لا توجد أسعار لهذه المباراة.'}</p>`}
     ${keys.filter((key) => filter === 'all' || filter === key).map((key) => market(m, key))}

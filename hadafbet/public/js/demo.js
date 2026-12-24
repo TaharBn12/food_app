@@ -224,7 +224,7 @@ const over = (m) => m.status === 'finished' || m.status === 'cancelled';
 const isOpen = (m, now = Date.now()) => m.status === 'upcoming' && m.startsAt > now && now - m.seenAt <= HOUR;
 const serialize = (row) => {
   const { seenAt, finishedAt, oddsAt, ...m } = structuredClone(row);
-  return { ...m, open: isOpen(row) };
+  return { ...m, open: isOpen(row), computed: Boolean(row.meta?.computed) };
 };
 
 function deliver(type, data) {
@@ -259,7 +259,7 @@ const feed = {
     }
     settle(); // before old results are dropped
     const done = [...rows.values()].filter(over).sort((a, b) => b.startsAt - a.startsAt);
-    for (const m of done.slice(150)) rows.delete(m.id);
+    for (const m of done.slice(400)) rows.delete(m.id);
     history = Object.fromEntries(Object.entries(history).filter(([id]) => rows.has(id)));
     save();
     if (changed.length) emit('matches', changed.filter((id) => rows.has(id)).map((id) => serialize(rows.get(id))));

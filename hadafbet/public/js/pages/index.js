@@ -28,6 +28,6 @@ start({
       ${soon.length > 0 && html`${sectionHead('أبرز القادمة', 'رياضة', 'upcoming.html')}${cards('أبرز المباريات القادمة', soon)}`}
       ${live.length > 0 && html`${sectionHead('بطولات مباشرة', 'رياضة', 'live.html')}${leagueRows([...groupBy(live, (m) => m.league)].sort(byRank).slice(0, 6))}`}
       ${sectionHead('مباريات اليوم', 'رياضة', 'upcoming.html')}
-      ${listOr(today, byLeague, upcoming.length ? 'لم تبقَ مباريات اليوم. اضغط «الكل» لترى الأيام القادمة.' : 'لا توجد مباريات متاحة الآن. حدّث الصفحة بعد قليل.')}`;
+      ${listOr([...today].sort((a, b) => leagueRank(a.league) - leagueRank(b.league)).slice(0, 60), byLeague, upcoming.length ? 'لم تبقَ مباريات اليوم. اضغط «الكل» لترى الأيام القادمة.' : 'لا توجد مباريات متاحة الآن. حدّث الصفحة بعد قليل.')}`;
   },
 });
