@@ -367,21 +367,25 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return { url: result.url };
     }],
     ['POST', /^\/api\/casino\/wallet\/user\/balance$/, false, async ({ req, body }) => {
+      limit(`casino-cb|${clientIp(req)}`, 240, 60_000);
       if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
       if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
       return casino.balance(body);
     }],
     ['POST', /^\/api\/casino\/wallet\/transaction\/bet$/, false, async ({ req, body }) => {
+      limit(`casino-cb|${clientIp(req)}`, 240, 60_000);
       if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
       if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
       return casino.bet(body);
     }],
     ['POST', /^\/api\/casino\/wallet\/transaction\/win$/, false, async ({ req, body }) => {
+      limit(`casino-cb|${clientIp(req)}`, 240, 60_000);
       if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
       if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
       return casino.win(body);
     }],
     ['POST', /^\/api\/casino\/wallet\/transaction\/rollback$/, false, async ({ req, body }) => {
+      limit(`casino-cb|${clientIp(req)}`, 240, 60_000);
       if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
       if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
       return casino.rollback(body);

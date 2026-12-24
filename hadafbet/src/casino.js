@@ -31,14 +31,6 @@ export function createCasino(db, wallet, auth, adapter) {
     );
   }
 
-  function ok(user, body, balanceDzd, tx) {
-    const balance = tx?.balance_after != null ? Number(tx.balance_after) : Number(balanceDzd);
-    return {
-      user: body.user, status: 'RS_OK', request_uuid: body.request_uuid,
-      balance: balance * FACTOR, currency: CURRENCY,
-    };
-  }
-
   async function balance(body) {
     const user = await userFromHub(body.user);
     return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
@@ -46,56 +38,68 @@ export function createCasino(db, wallet, auth, adapter) {
 
   async function bet(body) {
     const user = await userFromHub(body.user);
-    const existing = await findTx(body.transaction_uuid);
-    if (existing) {
-      const fresh = await auth.userById(user.id);
-      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(existing.balance_after ?? fresh.balance) * FACTOR, currency: CURRENCY };
-    }
-    const amountDzd = Math.round(Number(body.amount || 0) / FACTOR);
-    if (amountDzd <= 0) {
-      await recordTx(user.id, body, 'bet', 0, user.balance);
-      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
-    }
-    let newBalance;
-    try {
-      newBalance = await wallet.move(user.id, -amountDzd, 'casino_bet', `casino:${body.transaction_uuid}`);
-    } catch (error) {
-      return { user: body.user, status: 'RS_ERROR_NOT_ENOUGH_MONEY', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
-    }
-    await recordTx(user.id, body, 'bet', -amountDzd, newBalance);
-    return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(newBalance) * FACTOR, currency: CURRENCY };
+    return db.tx(async () => {
+      await db.get('SELECT id FROM users WHERE id = $1 FOR UPDATE', user.id);
+      const existing = await findTx(body.transaction_uuid);
+      if (existing) {
+        const fresh = await auth.userById(user.id);
+        return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(existing.balance_after ?? fresh.balance) * FACTOR, currency: CURRENCY };
+      }
+      const amountDzd = Math.round(Number(body.amount || 0) / FACTOR);
+      if (amountDzd <= 0) {
+        await recordTx(user.id, body, 'bet', 0, user.balance);
+        return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
+      }
+      let newBalance;
+      try {
+        newBalance = await wallet.move(user.id, -amountDzd, 'casino_bet', `casino:${body.transaction_uuid}`);
+      } catch (error) {
+        return { user: body.user, status: 'RS_ERROR_NOT_ENOUGH_MONEY', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
+      }
+      await recordTx(user.id, body, 'bet', -amountDzd, newBalance);
+      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(newBalance) * FACTOR, currency: CURRENCY };
+    });
   }
 
   async function win(body) {
     const user = await userFromHub(body.user);
-    const existing = await findTx(body.transaction_uuid);
-    if (existing) {
-      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(existing.balance_after ?? user.balance) * FACTOR, currency: CURRENCY };
-    }
-    const amountDzd = Math.round(Number(body.amount || 0) / FACTOR);
-    const newBalance = await wallet.move(user.id, amountDzd, 'casino_win', `casino:${body.transaction_uuid}`);
-    await recordTx(user.id, body, 'win', amountDzd, newBalance);
-    return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(newBalance) * FACTOR, currency: CURRENCY };
+    return db.tx(async () => {
+      await db.get('SELECT id FROM users WHERE id = $1 FOR UPDATE', user.id);
+      const existing = await findTx(body.transaction_uuid);
+      if (existing) {
+        const fresh = await auth.userById(user.id);
+        return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(existing.balance_after ?? fresh.balance) * FACTOR, currency: CURRENCY };
+      }
+      const amountDzd = Math.round(Number(body.amount || 0) / FACTOR);
+      const newBalance = await wallet.move(user.id, amountDzd, 'casino_win', `casino:${body.transaction_uuid}`);
+      await recordTx(user.id, body, 'win', amountDzd, newBalance);
+      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(newBalance) * FACTOR, currency: CURRENCY };
+    });
   }
 
   async function rollback(body) {
     const user = await userFromHub(body.user);
-    const existing = await findTx(body.transaction_uuid);
-    if (existing) {
-      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(existing.balance_after ?? user.balance) * FACTOR, currency: CURRENCY };
-    }
-    const already = await findRollback(body.reference_transaction_uuid);
-    if (already) {
-      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(already.balance_after ?? user.balance) * FACTOR, currency: CURRENCY };
-    }
-    const original = await findTx(body.reference_transaction_uuid);
-    if (!original) {
-      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
-    }
-    const reverse = -Number(original.amount || 0);
-    const newBalance = await wallet.move(user.id, reverse, 'casino_rollback', `casino:${body.transaction_uuid}`);
-    await recordTx(user.id, body, 'rollback', reverse, newBalance);
-    return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(newBalance) * FACTOR, currency: CURRENCY };
+    return db.tx(async () => {
+      await db.get('SELECT id FROM users WHERE id = $1 FOR UPDATE', user.id);
+      const existing = await findTx(body.transaction_uuid);
+      if (existing) {
+        const fresh = await auth.userById(user.id);
+        return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(existing.balance_after ?? fresh.balance) * FACTOR, currency: CURRENCY };
+      }
+      const already = await findRollback(body.reference_transaction_uuid);
+      if (already) {
+        const fresh = await auth.userById(user.id);
+        return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(already.balance_after ?? fresh.balance) * FACTOR, currency: CURRENCY };
+      }
+      const original = await findTx(body.reference_transaction_uuid);
+      if (!original) {
+        return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(user.balance) * FACTOR, currency: CURRENCY };
+      }
+      const reverse = -Number(original.amount || 0);
+      const newBalance = await wallet.move(user.id, reverse, 'casino_rollback', `casino:${body.transaction_uuid}`);
+      await recordTx(user.id, body, 'rollback', reverse, newBalance);
+      return { user: body.user, status: 'RS_OK', request_uuid: body.request_uuid, balance: Number(newBalance) * FACTOR, currency: CURRENCY };
+    });
   }
 
   return {
