@@ -31,11 +31,11 @@ async function serve(t) {
   const admin = await member('boss1');
   config.admins.push('boss1');
   t.after(() => config.admins.splice(config.admins.indexOf('boss1'), 1));
-  return { ...s, base, user, admin };
+  return { ...s, base, user, admin, member };
 }
 
 test('a deposit request is stored, reaches the admin, and approval adds points', async (t) => {
-  const { base, user, admin } = await serve(t);
+  const { base, user, admin, member } = await serve(t);
   const before = (await user('me')).user.balance;
   const made = await user('deposits', request());
   assert.equal(made.status, 200);
@@ -66,6 +66,9 @@ test('a deposit request is stored, reaches the admin, and approval adds points',
   assert.equal(transactions[0].type, 'deposit');
   assert.equal(transactions[0].amount, added);
   assert.equal((await admin(`admin/deposits/${made.id}`, { approve: true })).status, 409);
+
+  const other = await member('player2');
+  assert.equal((await other('deposits', request())).status, 409);
 });
 
 test('rejection adds nothing, and bad requests are refused', async (t) => {
@@ -77,6 +80,7 @@ test('rejection adds nothing, and bad requests are refused', async (t) => {
   assert.equal(rejected.points, 0);
   assert.equal((await user('me')).user.balance, before);
   assert.equal((await user('deposits')).deposits[0].status, 'rejected');
+  assert.equal((await user('deposits', request())).status, 409);
 
   assert.equal((await user('deposits', request({ txid: '3'.repeat(12), method: 'PayPal' }))).status, 400);
   assert.equal((await user('deposits', request({ txid: '3'.repeat(12), amount: 100 }))).status, 400);
@@ -86,7 +90,6 @@ test('rejection adds nothing, and bad requests are refused', async (t) => {
   assert.equal((await user('deposits', request({ txid: '4'.repeat(12), rip: '123' }))).status, 400);
   assert.equal((await user('deposits', request({ txid: '12' }))).status, 400);
   assert.equal((await user('deposits', request({ txid: '5'.repeat(12), receipt: 'hello' }))).status, 400);
-  assert.equal((await user('deposits', request({ txid: '5'.repeat(12), receipt: '' }))).status, 400);
   assert.equal((await user('deposits', request({ txid: '6'.repeat(12), amount: 201, method: 'RedotPay' }))).status, 400);
 
   assert.equal((await user('admin/deposits')).status, 403);
@@ -94,6 +97,15 @@ test('rejection adds nothing, and bad requests are refused', async (t) => {
   assert.equal((await user('admin/deposits/1', { approve: true })).status, 403);
   assert.equal((await fetch(`${base}/api/deposits`)).status, 401);
   assert.equal((await admin('admin/deposits/999999', { approve: true })).status, 404);
+});
+
+test('a receipt is kept as sent, and only image files are accepted', async (t) => {
+  const { user, admin } = await serve(t);
+  const png = await user('deposits', request({ txid: '7'.repeat(12), receipt: 'data:image/png;base64,iVBORw0KGgo=' }));
+  assert.equal(png.status, 200);
+  assert.equal((await user('deposits', request({ txid: '8'.repeat(12), receipt: 'data:image/svg+xml;base64,PHN2Zz4=' }))).status, 400);
+  assert.equal((await user('deposits', request({ txid: '9'.repeat(12), receipt: '' }))).status, 400);
+  assert.equal((await admin(`admin/deposits/${png.id}/receipt`)).receipt, 'data:image/png;base64,iVBORw0KGgo=');
 });
 
 test('pending requests are capped per player', async (t) => {

@@ -27,7 +27,7 @@ export function renderChrome() {
   const { user } = state;
   mount($('#header'), html`<div class="bar">
       <div class="account">${user
-        ? html`<a class="balance" href="topup.html" title="شحن النقاط"><i aria-hidden="true">+</i><span id="balance">${points(user.balance)}</span><small>نقطة</small></a>`
+        ? html`<a class="balance" href="index.html" title="إيداع"><i aria-hidden="true">+</i><span id="balance">${points(user.balance)}</span><small>نقطة</small></a>`
         : html`<a class="btn primary" href="register.html">إنشاء حساب</a>`}</div>
       <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="30" height="30"><span>هدف<b>بت</b></span></a>
       <div class="tools">${!user && html`<a class="btn" href="login.html">دخول</a>`}${tool('upcoming.html#search', 'بحث', 'search')}
@@ -39,7 +39,7 @@ export function renderChrome() {
     ? 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
     : 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والنقاط افتراضية بلا قيمة مالية.'}
     ${state.mail && user && !user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
-  mount($('#tabbar'), html`${[['index', 'الأبرز', 'fire'], ['favorites', 'المفضلة', 'star']].map(link)}
+  mount($('#tabbar'), html`${[['index', 'الرئيسية', 'fire'], ['favorites', 'المفضلة', 'star']].map(link)}
     <button data-action="slip-open"><i>${icon('ticket')}</i><span>القسيمة</span><span class="slip-count"></span></button>
     ${[['bets', 'السجل', 'clock'], ['menu', 'القائمة', 'menu']].map(link)}`);
   const tabs = $('.tabs');

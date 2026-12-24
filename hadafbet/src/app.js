@@ -297,7 +297,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     ['POST', /^\/api\/deposits$/, true, async ({ user, body }) => {
       limit(`deposit|${user.id}`, 10, 3_600_000);
       return deposits.create(user.id, body);
-    }, 1_500_000],
+    }, 7_500_000],
     ['GET', /^\/api\/crash$/, false, ({ user }) => ({ ...crash.state(), mine: user ? crash.mine(user.id) : [] })],
     ['POST', /^\/api\/crash\/(bet|cancel|cashout)$/, true, ({ user, body, param }) => {
       limit(`crash|${user.id}`, 120, 60_000);
