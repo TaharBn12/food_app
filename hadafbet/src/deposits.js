@@ -1,7 +1,7 @@
 import { AppError } from './errors.js';
 import { CURRENCIES, depositPoints, methodSpec } from './shared/deposits.js';
 
-const MAX_RECEIPT = 1_000_000; // characters of the picture's data URL
+const MAX_RECEIPT = 7_200_000; // characters of the picture's data URL (about 5 MB)
 const MAX_PENDING = 5;
 
 /** Deposit requests: the player sends a receipt, the admin checks it and adds the points. */
@@ -21,8 +21,8 @@ export function createDeposits(db, wallet) {
     if (!/^\d{12}$/.test(txid)) throw new AppError('معرّف المعاملة يتكون من 12 رقمًا', 400, { field: 'txid' });
     const receipt = String(body.receipt ?? '');
     if (!receipt) throw new AppError('أضف صورة الوصل', 400, { field: 'receipt' });
-    if (receipt.length > MAX_RECEIPT) throw new AppError('صورة الوصل كبيرة جدًا', 400, { field: 'receipt' });
-    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(receipt)) {
+    if (receipt.length > MAX_RECEIPT) throw new AppError('صورة الوصل كبيرة جدًا. الحد 5 ميغابايت', 400, { field: 'receipt' });
+    if (!/^data:image\/(png|jpe?g|webp|gif|bmp|heic|heif|avif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(receipt)) {
       throw new AppError('صورة الوصل غير صالحة', 400, { field: 'receipt' });
     }
     return db.tx(async () => {
@@ -33,7 +33,7 @@ export function createDeposits(db, wallet) {
         `INSERT INTO deposits (user_id, method, amount, currency, rip, txid, receipt, created_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (txid) DO NOTHING RETURNING id`,
         userId, spec.name, amount, spec.currency, rip, txid, receipt, Date.now());
-      if (!row) throw new AppError('أُرسل طلب بهذا المعرّف من قبل', 409, { field: 'txid' });
+      if (!row) throw new AppError('هذا المعرّف مستعمل من قبل. لكل عملية تحويل معرّف واحد يُستعمل مرة واحدة فقط', 409, { field: 'txid' });
       return { id: row.id };
     });
   }

@@ -178,13 +178,14 @@ CREATE TABLE IF NOT EXISTS deposits (
   amount BIGINT NOT NULL,
   currency TEXT NOT NULL CHECK (currency IN ('DZD','USD')),
   rip TEXT NOT NULL,
-  txid TEXT NOT NULL UNIQUE,
+  txid TEXT NOT NULL,
   receipt TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
   points BIGINT NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL,
   reviewed_at BIGINT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS deposits_txid ON deposits(txid);
 CREATE INDEX IF NOT EXISTS deposits_user ON deposits(user_id, id);
 CREATE INDEX IF NOT EXISTS deposits_status ON deposits(status, id);
 

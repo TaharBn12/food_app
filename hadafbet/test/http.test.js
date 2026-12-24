@@ -92,13 +92,19 @@ test('an allowed site gets a token and a one-use stream ticket; others get neith
 
 test('every page is its own file and its links and assets exist', async (t) => {
   const { base } = await serve(t);
-  for (const name of ['index', 'live', 'upcoming', 'results', 'sport', 'match', 'games', 'rocket', 'dice', 'penalty', 'login', 'register', 'bets', 'wallet', 'referrals', 'forgot', 'reset', 'verify', 'account', 'admin', 'menu', 'favorites', 'settings', 'messages', 'support', 'promo', 'info', 'daily', 'bet', 'topup', 'deposit', 'leagues']) {
+  for (const name of ['index', 'home', 'live', 'upcoming', 'results', 'sport', 'match', 'games', 'rocket', 'dice', 'penalty', 'login', 'register', 'bets', 'wallet', 'referrals', 'forgot', 'reset', 'verify', 'account', 'admin', 'menu', 'favorites', 'settings', 'messages', 'support', 'promo', 'info', 'daily', 'bet', 'leagues']) {
     const response = await fetch(`${base}/${name}.html`);
     assert.equal(response.status, 200, name);
     const page = await response.text();
     assert.match(page, new RegExp(`js/pages/${name}\\.js`));
     for (const [, path] of page.matchAll(/(?:href|src)="([^"#]+)"/g)) assert.equal((await fetch(`${base}/${path}`)).status, 200, `${name}: ${path}`);
   }
+  // The home page is the deposit page; the old address forwards to it.
+  const root = await fetch(`${base}/`);
+  assert.match(await root.text(), /js\/pages\/index\.js/);
+  const legacy = await fetch(`${base}/deposit.html`);
+  assert.equal(legacy.status, 200);
+  assert.match(await legacy.text(), /url=index\.html/);
   const missing = await fetch(`${base}/no/such/page`);
   assert.equal(missing.status, 404);
   assert.match(await missing.text(), /<base href="\/">/);

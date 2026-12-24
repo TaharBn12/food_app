@@ -11,6 +11,9 @@ const form = dialog.querySelector('form');
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const money = (amount) => number.format(amount / 100);
 const STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
+const MAX_RECEIPT_FILE = 5 * 1024 * 1024;
+const IMAGE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif' };
+const pageFile = `${location.pathname.split('/').pop().replace(/\.html$/, '') || 'index'}.html`;
 let method, limits, timer, receipt = '', accounts = {};
 
 function toast(text) {
@@ -65,6 +68,7 @@ function open(tile) {
   form.reset();
   receipt = '';
   $('#preview').hidden = true;
+  $('#preview').removeAttribute('src');
   $('.error').textContent = '';
   $('#method').textContent = method;
   $('#min').textContent = `${limits.min} ${limits.label}`;
@@ -86,30 +90,19 @@ function open(tile) {
   dialog.scrollTop = 0;
 }
 
-/** Turns the chosen picture into a small JPEG data URL the server can keep. */
-function shrink(file) {
+/** Reads the chosen file as a data URL without decoding or changing the picture. */
+function readReceipt(file) {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      const scale = Math.min(1, 900 / Math.max(image.naturalWidth, image.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(image.naturalWidth * scale);
-      canvas.height = Math.round(image.naturalHeight * scale);
-      const context = canvas.getContext('2d');
-      context.fillStyle = '#fff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const data = [0.75, 0.6, 0.45, 0.35].map((quality) => canvas.toDataURL('image/jpeg', quality)).find((d) => d.length <= 700_000);
-      if (data) resolve(data);
-      else reject(new Error('صورة الوصل كبيرة جدًا. اختر صورة أصغر'));
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result);
+      if (data.startsWith('data:image/')) return resolve(data);
+      // Some browsers give no type to phone photos; use the file extension instead.
+      const type = IMAGE_TYPES[file.name.split('.').pop().toLowerCase()] ?? 'image/jpeg';
+      resolve(`data:${type};base64,${data.slice(data.indexOf(',') + 1)}`);
     };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('تعذر قراءة صورة الوصل'));
-    };
-    image.src = url;
+    reader.onerror = () => reject(new Error('تعذر تحميل صورة الوصل'));
+    reader.readAsDataURL(file);
   });
 }
 
@@ -132,15 +125,22 @@ $('#receipt').addEventListener('change', async ({ target }) => {
   const file = target.files[0];
   receipt = '';
   $('#preview').hidden = true;
+  $('#preview').removeAttribute('src');
   $('.error').textContent = '';
   if (!file) return;
-  if (!file.type.startsWith('image/')) {
+  const isImage = file.type.startsWith('image/') || (!file.type && /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(file.name));
+  if (!isImage) {
     $('.error').textContent = 'اختر صورة للوصل';
     target.value = '';
     return;
   }
+  if (file.size > MAX_RECEIPT_FILE) {
+    $('.error').textContent = 'صورة الوصل أكبر من 5 ميغابايت. اختر صورة أصغر';
+    target.value = '';
+    return;
+  }
   try {
-    receipt = await shrink(file);
+    receipt = await readReceipt(file);
     $('#preview').src = receipt;
     $('#preview').hidden = false;
   } catch (error) {
@@ -148,6 +148,8 @@ $('#receipt').addEventListener('change', async ({ target }) => {
     target.value = '';
   }
 });
+
+$('#preview').addEventListener('error', ({ target }) => { target.hidden = true; });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -182,7 +184,7 @@ async function boot() {
     $('#account').textContent = account;
     $('#copy-account').dataset.copy = account;
   } catch (error) {
-    if (error.status === 401) return location.replace('login.html?next=deposit.html');
+    if (error.status === 401) return location.replace(`login.html?next=${pageFile}`);
     return notice(error.message);
   }
   await load().catch((error) => notice(error.message));
