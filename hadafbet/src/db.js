@@ -223,6 +223,21 @@ CREATE TABLE IF NOT EXISTS withdrawals (
 );
 CREATE INDEX IF NOT EXISTS withdrawals_user ON withdrawals(user_id, id);
 CREATE INDEX IF NOT EXISTS withdrawals_status ON withdrawals(status, id);
+CREATE TABLE IF NOT EXISTS casino_transactions (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  transaction_uuid TEXT NOT NULL UNIQUE,
+  type TEXT NOT NULL,
+  amount BIGINT NOT NULL,
+  balance_after BIGINT,
+  currency TEXT NOT NULL,
+  game_code TEXT,
+  round TEXT,
+  reference_uuid TEXT,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS casino_transactions_user ON casino_transactions(user_id, id);
+ALTER TABLE casino_transactions ADD COLUMN IF NOT EXISTS balance_after BIGINT;
 ALTER TABLE withdrawals DROP CONSTRAINT IF EXISTS withdrawals_status_check;
 ALTER TABLE withdrawals ADD CONSTRAINT withdrawals_status_check CHECK (status IN ('pending','approved','paid','rejected'));
 

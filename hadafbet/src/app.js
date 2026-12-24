@@ -22,6 +22,8 @@ import { createDetails } from './shared/details.js';
 import { createCatalog } from './shared/catalog.js';
 import { createSite } from './site.js';
 import { createCrashGame } from './crash.js';
+import { createCasino } from './casino.js';
+import { createHub88 } from './casino/hub88.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 // Rules the browser runs too live in src/ and are served under js/.
@@ -80,6 +82,13 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     emit: (state) => broadcast('crash', state),
     notify: (userId, data) => { for (const c of clients) if (c.userId === userId) send(c, 'crash-you', data); },
   });
+  const hub88 = createHub88({
+    baseUrl: process.env.HUB88_BASE_URL,
+    operatorId: process.env.HUB88_OPERATOR_ID,
+    privateKey: process.env.HUB88_PRIVATE_KEY,
+    publicKey: process.env.HUB88_HUB_PUBLIC_KEY,
+  });
+  const casino = createCasino(db, wallet, auth, hub88);
   const limit = createLimiter();
   const app = { matches, provider: null };
 
@@ -137,9 +146,11 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       if (size > limit) throw new AppError('الطلب كبير جدًا', 413);
       chunks.push(chunk);
     }
+    const raw = Buffer.concat(chunks);
+    req.rawBody = raw;
     if (!size) return {};
     try {
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const body = JSON.parse(raw.toString('utf8'));
       if (body && typeof body === 'object' && !Array.isArray(body)) return body;
     } catch { /* handled below */ }
     throw new AppError('طلب غير صالح');
@@ -345,6 +356,36 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       if (site.get().disabledGames.includes(param)) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
       return games.play(user.id, param, body);
     }],
+    ['GET', /^\/api\/casino\/games$/, false, async ({ query }) => {
+      if (!hub88.configured) return { games: [], configured: false };
+      const games = await casino.listGames({ product_code: query.get('product') || undefined });
+      return { games: Array.isArray(games) ? games : (games.games || []), configured: true };
+    }],
+    ['POST', /^\/api\/casino\/launch$/, true, async ({ user, body }) => {
+      if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
+      const result = await casino.launchGame(user, body);
+      return { url: result.url };
+    }],
+    ['POST', /^\/api\/casino\/wallet\/user\/balance$/, false, async ({ req, body }) => {
+      if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
+      if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
+      return casino.balance(body);
+    }],
+    ['POST', /^\/api\/casino\/wallet\/transaction\/bet$/, false, async ({ req, body }) => {
+      if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
+      if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
+      return casino.bet(body);
+    }],
+    ['POST', /^\/api\/casino\/wallet\/transaction\/win$/, false, async ({ req, body }) => {
+      if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
+      if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
+      return casino.win(body);
+    }],
+    ['POST', /^\/api\/casino\/wallet\/transaction\/rollback$/, false, async ({ req, body }) => {
+      if (!hub88.configured) throw new AppError('كازينو غير مُعد', 503);
+      if (!hub88.verify(req.rawBody, req.headers['x-hub88-signature'])) throw new AppError('توقيع غير صالح', 403);
+      return casino.rollback(body);
+    }],
     ['GET', /^\/api\/referrals$/, true, ({ user }) => referrals.dashboard(user.id)],
     ['POST', /^\/api\/referrals\/claim$/, true, ({ user }) => referrals.claim(user.id)],
     ['POST', /^\/api\/referrals\/code$/, true, async ({ user, body }) => ({ code: await referrals.customizeCode(user.id, body.code) })],
@@ -357,7 +398,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       if (!match) continue;
       if (method !== req.method) { methodMismatch = true; continue; }
       // A custom header forces a CORS preflight, approved only for ALLOWED_ORIGINS: blocks CSRF.
-      if (method === 'POST' && req.headers['x-requested-with'] !== 'hadafbet') throw new AppError('طلب غير صالح', 403);
+      if (method === 'POST' && !path.startsWith('/api/casino/wallet/') && req.headers['x-requested-with'] !== 'hadafbet') throw new AppError('طلب غير صالح', 403);
       const user = await auth.userFor(tokenOf(req));
       if (needsUser && !user) throw new AppError('سجّل الدخول أولًا', 401);
       if (needsUser === 'admin' && !user.admin) throw new AppError('هذه الصفحة للإدارة فقط', 403);
@@ -441,5 +482,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88 });
 }
