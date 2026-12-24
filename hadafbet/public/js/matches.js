@@ -86,8 +86,8 @@ export const cards = (name, list) => html`<div class="swipe cards" data-swipe="$
 
 export const sectionHead = (title, tag, href, kind = '') => html`<div class="section-head"><h2>${title}</h2>${tag && html`<span class="tag ${kind}">${tag}</span>`}${href && html`<a class="pill" href="${href}">الكل</a>`}</div>`;
 /** Rows of competitions: [name, matches]. */
-export const leagueRows = (groups) => html`<ul class="league-rows">${groups.map(([league, list]) => html`<li>
-  <a href="sport.html?sport=${list[0].sport}&league=${encodeURIComponent(league)}"><span class="disc">${icon(list[0].sport)}</span><bdi>${leagueName(league)}</bdi><b class="num">${list.length}</b></a>${star('league', league, leagueName(league))}</li>`)}</ul>`;
+export const leagueRows = (groups, query = '') => html`<ul class="league-rows">${groups.map(([league, list]) => html`<li>
+  <a href="sport.html?sport=${list[0].sport}&league=${encodeURIComponent(league)}${query}"><span class="disc">${icon(list[0].sport)}</span><bdi>${leagueName(league)}</bdi><b class="num">${list.length}</b></a>${star('league', league, leagueName(league))}</li>`)}</ul>`;
 export const listOr = (list, show, text) => (list.length ? show(list) : html`<p class="empty box">${text}</p>`);
 
 /* ---------- accumulator of the day ---------- */
@@ -150,7 +150,7 @@ export function applyMatches(changed) {
       const field = el.dataset.f;
       if (el.textContent === fields[field]) continue;
       el.textContent = fields[field];
-      if ((field === 'home' || field === 'away') && m.sport !== 'basketball') flash(el, 'goal');
+      if ((field === 'home' || field === 'away') && m.sport === 'football') flash(el, 'goal');
     }
     for (const el of $$(`.odd[data-match="${m.id}"]`)) {
       const { market, sel } = el.dataset;

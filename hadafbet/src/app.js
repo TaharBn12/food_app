@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { config, rules } from './config.js';
 import { AppError } from './errors.js';
@@ -105,8 +106,15 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; Max-Age=${maxAge}; ${flags}`);
   };
   const json = (res, status, data) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(data));
+    let body = JSON.stringify(data);
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    // The list of every sport's matches is large.
+    if (body.length > 20_000 && /\bgzip\b/.test(res.req.headers['accept-encoding'] ?? '')) {
+      body = gzipSync(body);
+      Object.assign(headers, { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+    }
+    res.writeHead(status, headers);
+    res.end(body);
   };
   async function readBody(req) {
     const chunks = [];
