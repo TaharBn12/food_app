@@ -38,7 +38,7 @@ const MESSAGES = {
 start({
   auth: 'user',
   parent: 'menu',
-  load: async () => state.user,
+  load: async () => { await loadState().catch(() => {}); return state.user; },
   render: view,
   async submit(el) {
     const kind = el.dataset.form;

@@ -9,7 +9,9 @@ start({
     } catch (error) {
       return error;
     }
+    if (state.user) state.user.verified = true;
     await loadState().catch(() => {});
+    if (state.user) state.user.verified = true;
     renderChrome();
     return null;
   },
