@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AppError } from './errors.js';
-import { CURRENCIES, depositPoints, methodSpec } from './shared/deposits.js';
+import { CURRENCIES, depositCredit, methodSpec } from './shared/deposits.js';
+import { bonusRules } from './config.js';
 
 const MAX_RECEIPT = 7_200_000; // characters of the picture's data URL (about 5 MB)
 const MAX_PENDING = 5;
@@ -9,7 +10,7 @@ const RECEIPT_USED = 'صورة الوصل مستعملة في طلب آخر. أ�
 // The image bytes only, so the same picture is recognized whatever its label is.
 const hashOf = (receipt) => createHash('sha256').update(receipt.slice(receipt.indexOf(',') + 1)).digest('hex');
 
-/** Deposit requests: the player sends a receipt, the admin checks it and adds the points. */
+/** Deposit requests: the player sends a receipt, the admin checks it and adds the money. */
 export function createDeposits(db, wallet, receipts) {
   async function create(userId, body) {
     const spec = methodSpec(String(body.method ?? '').trim());
@@ -54,14 +55,14 @@ export function createDeposits(db, wallet, receipts) {
   }
 
   const mine = (userId) => db.all(
-    `SELECT id, method, amount, currency, status, points, review_note, created_at, reviewed_at
+    `SELECT id, method, amount, currency, status, points, bonus, review_note, created_at, reviewed_at
      FROM deposits WHERE user_id = $1 ORDER BY id DESC LIMIT 20`, userId);
 
   async function all({ status = '', q = '', oldest = false } = {}) {
     const cleanStatus = ['pending', 'approved', 'rejected'].includes(status) ? status : '';
     const search = String(q ?? '').trim().slice(0, 100);
     return db.all(
-      `SELECT d.id, d.user_id, u.username, d.method, d.amount, d.currency, d.rip, d.txid, d.status, d.points,
+      `SELECT d.id, d.user_id, u.username, d.method, d.amount, d.currency, d.rip, d.txid, d.status, d.points, d.bonus,
               d.created_at, d.reviewed_at, d.reviewed_by, d.review_note
        FROM deposits d JOIN users u ON u.id = d.user_id
        WHERE ($1 = '' OR d.status = $1)
@@ -86,18 +87,26 @@ export function createDeposits(db, wallet, receipts) {
       const row = await db.get('SELECT * FROM deposits WHERE id = $1 FOR UPDATE', id);
       if (!row) throw new AppError('الطلب غير موجود', 404);
       if (row.status !== 'pending') throw new AppError('رُوجع هذا الطلب من قبل', 409);
-      const points = approve ? depositPoints(row.amount, row.currency) : 0;
+      const credit = approve ? depositCredit(row.amount, row.currency) : 0;
+      let bonus = 0;
+      if (approve) {
+        const { n } = await db.get("SELECT COUNT(*) AS n FROM deposits WHERE user_id = $1 AND status = 'approved' AND id != $2", row.user_id, id);
+        if (n === 0) bonus = Math.round(credit * bonusRules.firstDepositRate / 100);
+      }
       await db.run(
-        'UPDATE deposits SET status = $1, points = $2, reviewed_at = $3, reviewed_by = $4, review_note = $5 WHERE id = $6',
-        approve ? 'approved' : 'rejected', points, Date.now(), String(adminName ?? '').slice(0, 60), reason, id);
-      if (approve) await wallet.move(row.user_id, points, 'deposit', `deposit:${id}`);
+        'UPDATE deposits SET status = $1, points = $2, bonus = $3, reviewed_at = $4, reviewed_by = $5, review_note = $6 WHERE id = $7',
+        approve ? 'approved' : 'rejected', credit, bonus, Date.now(), String(adminName ?? '').slice(0, 60), reason, id);
+      if (approve) {
+        await wallet.move(row.user_id, credit, 'deposit', `deposit:${id}`);
+        if (bonus) await wallet.move(row.user_id, bonus, 'deposit_bonus', `deposit:${id}:bonus`, 'bonus');
+      }
       const body = approve
-        ? `قُبل طلب الإيداع رقم ${id} وأُضيف ${points / 100} نقطة إلى رصيدك.`
+        ? `قُبل طلب الإيداع رقم ${id} وأُضيف ${credit / 100} د.ج إلى رصيدك${bonus ? `، وأُضيفت مكافأة أول إيداع ${bonus / 100} د.ج إلى حساب المكافأة` : ''}.`
         : `رُفض طلب الإيداع رقم ${id}. السبب: ${reason}`;
       await db.run(
         'INSERT INTO notifications (user_id, title, body, link, created_at) VALUES ($1,$2,$3,$4,$5)',
         row.user_id, `طلب الإيداع رقم ${id}`, body, 'index.html', Date.now());
-      return { points, userId: row.user_id };
+      return { points: credit, bonus, userId: row.user_id };
     });
   }
 

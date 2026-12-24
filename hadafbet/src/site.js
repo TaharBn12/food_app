@@ -3,7 +3,7 @@ import { POINT } from './config.js';
 import { cleanSite } from './shared/site.js';
 
 const DAY = 86_400_000;
-/** A gift stays small next to the welcome bonus. */
+/** Largest gift code amount in dinars. */
 const MAX_GIFT = 5_000;
 
 const need = (value, max, field, message) => {
@@ -79,7 +79,7 @@ export function createSite(db, wallet) {
     const days = Number(body.days);
     const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
     if (!/^[A-Z0-9]{4,16}$/.test(code)) throw new AppError('الرمز من 4 إلى 16 حرفًا لاتينيًا أو رقمًا', 400, { field: 'code' });
-    if (!whole(points, 1, MAX_GIFT)) throw new AppError(`النقاط من 1 إلى ${MAX_GIFT}`, 400, { field: 'points' });
+    if (!whole(points, 1, MAX_GIFT)) throw new AppError(`المبلغ من 1 إلى ${MAX_GIFT} د.ج`, 400, { field: 'points' });
     if (!whole(maxUses, 1, 100_000)) throw new AppError('عدد الاستعمالات من 1 إلى 100000', 400, { field: 'maxUses' });
     if (!whole(days, 1, 365)) throw new AppError('المدة من 1 إلى 365 يومًا', 400, { field: 'days' });
     const row = await db.get(

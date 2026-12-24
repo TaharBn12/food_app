@@ -8,7 +8,7 @@ export const state = {
 
 /** Used until the server answers, or when it runs an older version. */
 export const SITE_DEFAULTS = {
-  announcement: '', banner: { title: 'توقّع مباريات اليوم مجانًا', text: 'سجّل وابدأ بـ 10,000 نقطة افتراضية.' }, topLeagues: [], hidden: [], disabledGames: [], daily: [],
+  announcement: '', banner: { title: 'توقّع مباريات اليوم', text: 'سجّل وأودع، ومكافأة 100% على أول إيداع.' }, topLeagues: [], hidden: [], disabledGames: [], daily: [],
   bettingOpen: true, support: { email: '', telegram: '' }, depositAccounts: {}, info: '',
 };
 state.site = SITE_DEFAULTS;
@@ -45,6 +45,9 @@ export const leagueRank = (league) => {
 
 export const MARKETS = {
   h2h: { name: 'نتيجة المباراة', options: ['home', 'draw', 'away'] },
+  double_chance: { name: 'فرصة مزدوجة', options: ['1X', '12', 'X2'] },
+  draw_no_bet: { name: 'تعادل لا يُحسب', options: ['home', 'away'] },
+  btts: { name: 'كلا الفريقين يسجل', options: ['yes', 'no'] },
   totals: { name: 'مجموع الأهداف', options: ['over', 'under'] },
   spread: { name: 'هانديكاب', options: ['home', 'away'] },
 };
@@ -56,6 +59,9 @@ export const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
 export function selectionName(market, selection, line, match) {
   return {
     h2h: { home: `فوز ${match.home}`, draw: 'تعادل', away: `فوز ${match.away}` },
+    double_chance: { '1X': `${match.home} أو تعادل (1X)`, '12': 'فوز أحد الفريقين (12)', X2: `تعادل أو ${match.away} (X2)` },
+    draw_no_bet: { home: `فوز ${match.home} (تعادل لا يُحسب)`, away: `فوز ${match.away} (تعادل لا يُحسب)` },
+    btts: { yes: 'نعم — الفريقان يسجلان', no: 'لا — فريق واحد على الأقل لا يسجل' },
     totals: { over: `أكثر من ${line}`, under: `أقل من ${line}` },
     spread: { home: `${match.home} (\u2066${signed(line)}\u2069)`, away: `${match.away} (\u2066${signed(-line)}\u2069)` },
   }[market]?.[selection] ?? selection;

@@ -1,4 +1,4 @@
-import { api, html, points, toast } from '../util.js';
+import { DZD, api, html, money, toast } from '../util.js';
 import { icon } from '../icons.js';
 import { setBalance, start } from '../shell.js';
 
@@ -12,6 +12,6 @@ start({
     const { amount, balance } = await api('promo', { code: form.code.value });
     setBalance(balance);
     form.reset();
-    toast(`أُضيفت ${points(amount)} نقطة إلى رصيدك`, 'good');
+    toast(`أُضيف ${money(amount)} ${DZD} إلى رصيدك`, 'good');
   },
 });

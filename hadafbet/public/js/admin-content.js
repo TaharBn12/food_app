@@ -1,4 +1,4 @@
-import { api, html, shortDate, toast } from './util.js';
+import { DZD, api, html, money, shortDate, toast } from './util.js';
 import { SITE_DEFAULTS, byStatus, leagueName, state } from './state.js';
 import { CURRENCIES, DEPOSIT_METHODS } from './shared/deposits.js';
 
@@ -12,7 +12,7 @@ const SECTION_NAMES = { daily: 'تراكمي اليوم', results: 'النتائ
 const REPLY_PRESETS = [
   ['شكر وتأكيد', 'شكرًا لتواصلك. تحققنا من طلبك وسنوافيك بالتفاصيل قريبًا.'],
   ['طلب الوصل', 'يرجى إرسال صورة الوصل ورقم المعرّف في رسالة جديدة.'],
-  ['إضافة النقاط', 'تمت إضافة النقاط إلى رصيدك. نتمنى لك التوفيق.'],
+  ['إضافة الرصيد', 'تمت إضافة المبلغ إلى رصيدك. نتمنى لك التوفيق.'],
   ['معرّف مستعمل', 'هذا المعرّف مستعمل من قبل. لكل عملية تحويل معرّف واحد يُستعمل مرة واحدة فقط.'],
 ];
 const GAME_NAMES = { rocket: 'كراش', dice: 'النرد', penalty: 'ضربة جزاء' };
@@ -58,11 +58,11 @@ export const panels = {
         area(`reply`, 'الرد', t.reply ?? '')], t.reply ? 'تعديل الرد' : 'إرسال الرد', t.id))}`
     : html`<p class="empty box">لا توجد أسئلة.</p>`),
   promos: (d) => html`${form('promo', 'رمز هدية جديد', [
-      input('code', 'الرمز', '', html`maxlength="16"`), input('points', 'النقاط (حتى 5000)', '500', html`type="number"`),
+      input('code', 'الرمز', '', html`maxlength="16"`), input('points', 'المبلغ (د.ج، حتى 5000)', '500', html`type="number"`),
       input('maxUses', 'عدد المستخدمين', '100', html`type="number"`), input('days', 'صالح لمدة (أيام)', '7', html`type="number"`),
     ], 'إنشاء')}
-    <section class="panel"><h2>الرموز</h2>${d.promos.length ? html`<div class="table-wrap"><table><thead><tr><th>الرمز</th><th>النقاط</th><th>الاستعمال</th><th>ينتهي</th><th></th></tr></thead>
-      <tbody>${d.promos.map((p) => html`<tr><td dir="ltr">${p.code}</td><td>${p.amount / 100}</td><td>${p.uses} / ${p.max_uses}</td><td>${when(p.expires_at)}</td>
+    <section class="panel"><h2>الرموز</h2>${d.promos.length ? html`<div class="table-wrap"><table><thead><tr><th>الرمز</th><th>المبلغ (د.ج)</th><th>الاستعمال</th><th>ينتهي</th><th></th></tr></thead>
+      <tbody>${d.promos.map((p) => html`<tr><td dir="ltr">${p.code}</td><td>${money(p.amount)} ${DZD}</td><td>${p.uses} / ${p.max_uses}</td><td>${when(p.expires_at)}</td>
         <td><button class="btn" data-action="promo-toggle" data-code="${p.code}" data-active="${p.active ? '' : '1'}">${p.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>`)}</tbody></table></div>`
       : html`<p class="empty">لا توجد رموز بعد.</p>`}</section>`,
 };

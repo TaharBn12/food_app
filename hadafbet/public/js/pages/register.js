@@ -11,10 +11,21 @@ if (/^[A-Za-z0-9]{4,12}$/.test(code ?? '')) {
 const saved = store.read('hb_ref', null);
 if (saved && Date.now() - saved.at < INVITE_DAYS * 86_400_000) $('#f-referralCode').value = saved.code;
 
+for (const button of document.querySelectorAll('[data-toggle-password]')) {
+  button.addEventListener('click', () => {
+    const input = document.getElementById(button.dataset.togglePassword);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? 'إخفاء' : 'إظهار';
+    button.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+  });
+}
+
 start({
   auth: 'guest',
   async submit(form) {
-    await api('register', { ...Object.fromEntries(new FormData(form)), adult: form.adult.checked });
-    visit('index.html', state.mail ? 'أُنشئ حسابك. أرسلنا رابط تأكيد إلى بريدك' : 'أُنشئ حسابك. رصيدك جاهز');
+    const values = Object.fromEntries(new FormData(form));
+    await api('register', { ...values, adult: form.adult.checked });
+    visit('index.html', state.mail ? 'أُنشئ حسابك. أرسلنا رابط تأكيد إلى بريدك' : 'أُنشئ حسابك. أضف رصيدك عبر الإيداع');
   },
 });

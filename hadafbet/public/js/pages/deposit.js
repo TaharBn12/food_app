@@ -1,8 +1,8 @@
 /**
  * The deposit page. A request is saved on the server and reaches the admin panel;
- * after the admin checks the receipt, the points are added to the player's balance.
+ * after the admin checks the receipt, the money is added to the player's balance in DZD.
  */
-import { CURRENCIES, methodSpec } from '../shared/deposits.js';
+import { CURRENCIES, USD_TO_DZD, depositCredit, methodSpec } from '../shared/deposits.js';
 import { DEMO, api } from '../util.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -46,7 +46,7 @@ function draw(list) {
     const status = document.createElement('b');
     status.className = `st ${r.status}`;
     status.textContent = r.status === 'approved'
-      ? `${STATUS.approved} +${number.format(r.points / 100)} نقطة`
+      ? `${STATUS.approved} +${number.format(r.points / 100)} د.ج${r.bonus ? ` (مكافأة +${number.format(r.bonus / 100)} د.ج)` : ''}`
       : STATUS[r.status] ?? r.status;
     meta.append(date, ' ', status);
     item.append(name, meta);
@@ -69,6 +69,21 @@ async function load() {
 function pick(amount) {
   $('#amount').value = amount;
   for (const b of dialog.querySelectorAll('.quick button')) b.setAttribute('aria-pressed', b.dataset.amount === String(amount));
+  updateCredit();
+}
+
+/** Shows the DZD amount that will be added; USD deposits are converted at 1 USD = 200 DZD. */
+function updateCredit() {
+  const hint = $('#credit-hint');
+  if (!hint || !limits) return;
+  const spec = methodSpec(method);
+  const unit = Number($('#amount').value);
+  if (!Number.isFinite(unit) || unit <= 0 || !spec) { hint.textContent = ''; return; }
+  const credit = depositCredit(Math.round(unit * 100), spec.currency) / 100;
+  hint.textContent = spec.currency === 'USD'
+    ? `يُحوَّل المبلغ تلقائيًا: يُضاف ${number.format(credit)} د.ج (1$ = ${USD_TO_DZD} د.ج)`
+    : `سيُضاف ${number.format(credit)} د.ج إلى رصيدك`;
+  if (spec.currency === 'DZD' && credit > 0) hint.textContent += '، ومكافأة 100% على أول إيداع';
 }
 
 function open(tile) {
@@ -96,6 +111,7 @@ function open(tile) {
     return b;
   }));
   pick(limits.min);
+  updateCredit();
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -130,6 +146,8 @@ document.addEventListener('click', async ({ target }) => {
 });
 
 $('#amount').addEventListener('input', (e) => pick(e.target.value));
+
+// The hint follows whatever is typed in the amount field.
 
 $('#receipt').addEventListener('change', async ({ target }) => {
   const file = target.files[0];
@@ -176,7 +194,7 @@ form.addEventListener('submit', async (event) => {
       method, amount: Number($('#amount').value), rip: $('#rip').value.trim(), txid: $('#txid').value.trim(), receipt,
     });
     dialog.close();
-    toast('أُرسل الطلب إلى الإدارة. تُضاف النقاط بعد المراجعة');
+    toast('أُرسل الطلب إلى الإدارة. تُضاف الأموال بعد المراجعة');
     await load();
   } catch (failure) {
     $('.error').textContent = failure.message;

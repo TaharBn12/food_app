@@ -1,13 +1,25 @@
-// All amounts are integers in hundredths of a point.
+// All amounts are integers in hundredths of a dinar (DZD).
 export const POINT = 100;
 export const rules = {
-  welcomeBonus: 10_000 * POINT,
-  refillBelow: 100 * POINT,
-  refillTo: 1_000 * POINT,
+  welcomeBonus: 0,
   minStake: 10 * POINT,
   maxStake: 50_000 * POINT,
   maxPayout: 1_000_000 * POINT,
   maxSelections: 12,
+};
+
+/** Rules of the separate bonus account. */
+export const bonusRules = {
+  firstDepositRate: 100, // percent of the first approved deposit
+  legs: 3,
+  minOdds: 1.4,
+  markets: ['h2h', 'double_chance'],
+};
+
+export const withdrawalRules = {
+  min: 500 * POINT,
+  max: 100_000 * POINT,
+  maxPending: 3,
 };
 
 export const referralRules = {

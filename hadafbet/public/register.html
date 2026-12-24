@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>إنشاء حساب | هدف بت</title>
-  <meta name="description" content="أنشئ حسابًا مجانيًا.">
+  <meta name="description" content="أنشئ حسابك وأودع لتلعب بأموال حقيقية، مع مكافأة 100% على أول إيداع.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -18,29 +18,64 @@
   <div class="layout">
     <nav id="sidebar" aria-label="الرياضات والبطولات"></nav>
     <main id="view" tabindex="-1">
-      <section class="auth">
-        <h1>إنشاء حساب</h1>
-        <p class="lead">تبدأ بـ 10,000 نقطة افتراضية، و500 إضافية مع رمز دعوة.</p>
+      <section class="auth auth-wide">
+        <header class="auth-head">
+          <h1>إنشاء حساب</h1>
+          <p class="lead">أدخل بياناتك لإنشاء الحساب. مكافأة 100% على أول إيداع تُضاف إلى حساب المكافأة.</p>
+        </header>
         <form method="post" novalidate>
-          <div class="field">
-            <label for="f-username">اسم المستخدم</label>
-            <input id="f-username" name="username" autocomplete="username" maxlength="20" required dir="ltr" aria-describedby="e-username">
-            <small id="e-username">حروف لاتينية وأرقام، 3 على الأقل</small>
-          </div>
-          <div class="field">
-            <label for="f-email">البريد الإلكتروني</label>
-            <input id="f-email" name="email" type="email" autocomplete="email" required dir="ltr" aria-describedby="e-email">
-            <small id="e-email"></small>
-          </div>
-          <div class="field">
-            <label for="f-password">كلمة المرور</label>
-            <input id="f-password" name="password" type="password" autocomplete="new-password" minlength="8" required dir="ltr" aria-describedby="e-password">
-            <small id="e-password">8 أحرف على الأقل</small>
-          </div>
-          <div class="field">
-            <label for="f-referralCode">رمز الدعوة (اختياري)</label>
-            <input id="f-referralCode" name="referralCode" maxlength="12" autocomplete="off" dir="ltr" aria-describedby="e-referralCode">
-            <small id="e-referralCode"></small>
+          <div class="auth-grid">
+            <div class="field">
+              <label for="f-firstName">الاسم</label>
+              <input id="f-firstName" name="firstName" autocomplete="given-name" maxlength="40" required dir="auto" aria-describedby="e-firstName">
+              <small id="e-firstName"></small>
+            </div>
+            <div class="field">
+              <label for="f-lastName">اللقب</label>
+              <input id="f-lastName" name="lastName" autocomplete="family-name" maxlength="40" required dir="auto" aria-describedby="e-lastName">
+              <small id="e-lastName"></small>
+            </div>
+            <div class="field">
+              <label for="f-username">اسم المستخدم</label>
+              <input id="f-username" name="username" autocomplete="username" maxlength="20" required dir="ltr" aria-describedby="e-username">
+              <small id="e-username">حروف لاتينية وأرقام، 3 على الأقل</small>
+            </div>
+            <div class="field">
+              <label for="f-email">البريد الإلكتروني</label>
+              <input id="f-email" name="email" type="email" autocomplete="email" required dir="ltr" aria-describedby="e-email">
+              <small id="e-email"></small>
+            </div>
+            <div class="field">
+              <label for="f-phone">رقم الهاتف</label>
+              <input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="10" placeholder="05xxxxxxxx" required dir="ltr" aria-describedby="e-phone">
+              <small id="e-phone">10 أرقام ويبدأ بـ 05 أو 06 أو 07</small>
+            </div>
+            <div class="field">
+              <label for="f-city">المدينة</label>
+              <input id="f-city" name="city" autocomplete="address-level2" maxlength="40" required dir="auto" aria-describedby="e-city">
+              <small id="e-city"></small>
+            </div>
+            <div class="field">
+              <label for="f-password">كلمة المرور</label>
+              <div class="pw-wrap">
+                <input id="f-password" name="password" type="password" autocomplete="new-password" minlength="8" required dir="ltr" aria-describedby="e-password">
+                <button type="button" class="pw-toggle" data-toggle-password="f-password" aria-label="إظهار كلمة المرور">إظهار</button>
+              </div>
+              <small id="e-password">8 أحرف على الأقل</small>
+            </div>
+            <div class="field">
+              <label for="f-confirmPassword">تأكيد كلمة المرور</label>
+              <div class="pw-wrap">
+                <input id="f-confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required dir="ltr" aria-describedby="e-confirmPassword">
+                <button type="button" class="pw-toggle" data-toggle-password="f-confirmPassword" aria-label="إظهار تأكيد كلمة المرور">إظهار</button>
+              </div>
+              <small id="e-confirmPassword">أعد كتابة كلمة المرور</small>
+            </div>
+            <div class="field">
+              <label for="f-referralCode">رمز الدعوة (اختياري)</label>
+              <input id="f-referralCode" name="referralCode" maxlength="12" autocomplete="off" dir="ltr" aria-describedby="e-referralCode">
+              <small id="e-referralCode"></small>
+            </div>
           </div>
           <div class="field">
             <label class="check"><input type="checkbox" name="adult" id="f-adult" aria-describedby="e-adult"> عمري 18 سنة أو أكثر</label>

@@ -16,8 +16,10 @@ export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-/** Server amounts are in hundredths of a point. */
-export const points = (amount) => number.format(amount / 100);
+/** Server amounts are in hundredths of a dinar. */
+export const money = (amount) => number.format(amount / 100);
+export const points = money; // old name, kept for pages that use numbers only
+export const DZD = 'د.ج';
 export const price = (value) => (value > 1 ? formatOdds(value) : '–');
 export const percent = (basisPoints) => `${basisPoints / 100}%`;
 

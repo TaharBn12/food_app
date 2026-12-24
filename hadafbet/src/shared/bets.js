@@ -6,8 +6,8 @@ export const combinedOdds = (selections) => round2(selections.reduce((total, s) 
 
 export function parseStake(value) {
   const stake = Math.round(Number(value) * POINT);
-  if (!Number.isFinite(stake) || stake < rules.minStake) throw new AppError(`أقل مبلغ للتوقع ${rules.minStake / POINT} نقاط`);
-  if (stake > rules.maxStake) throw new AppError(`أعلى مبلغ للتوقع ${rules.maxStake / POINT} نقطة`);
+  if (!Number.isFinite(stake) || stake < rules.minStake) throw new AppError(`أقل مبلغ للتوقع ${rules.minStake / POINT} د.ج`);
+  if (stake > rules.maxStake) throw new AppError(`أعلى مبلغ للتوقع ${rules.maxStake / POINT} د.ج`);
   return stake;
 }
 
@@ -18,6 +18,21 @@ export function gradeSelection({ market, selection, line }, home, away) {
     const actual = home > away ? 'home' : away > home ? 'away' : 'draw';
     if (actual === 'draw' && line === 2) return 'void'; // two-way market: no draw on offer
     return win(actual === selection);
+  }
+  if (market === 'double_chance') {
+    const actual = home > away ? 'home' : away > home ? 'away' : 'draw';
+    if (selection === '1X') return win(actual === 'home' || actual === 'draw');
+    if (selection === '12') return win(actual === 'home' || actual === 'away');
+    if (selection === 'X2') return win(actual === 'draw' || actual === 'away');
+    return 'void';
+  }
+  if (market === 'draw_no_bet') {
+    if (home === away) return 'void';
+    return win((home > away ? 'home' : 'away') === selection);
+  }
+  if (market === 'btts') {
+    const both = home > 0 && away > 0;
+    return win(both === (selection === 'yes'));
   }
   if (market === 'spread') { // line is the home team's handicap
     const margin = home + line - away;

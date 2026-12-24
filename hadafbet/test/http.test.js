@@ -13,7 +13,10 @@ async function serve(t) {
   });
   return { ...s, base, post };
 }
-const account = { username: 'taher19', email: 't@test.dz', password: 'password123', adult: true };
+const account = {
+  username: 'taher19', email: 't@test.dz', password: 'password123', confirmPassword: 'password123',
+  firstName: 'Taher', lastName: 'Ben', phone: '0550000000', city: 'Annaba', adult: true,
+};
 
 test('register, session, logout, login', async (t) => {
   const { base, post } = await serve(t);
@@ -38,6 +41,9 @@ test('validates signup and names the field', async (t) => {
   assert.equal(await field({ username: 'TAHER19' }), 'username');
   assert.equal(await field({ email: 'T@TEST.dz' }), 'email');
   assert.equal(await field({ password: 'short' }), 'password');
+  assert.equal(await field({ confirmPassword: 'different1' }), 'confirmPassword');
+  assert.equal(await field({ firstName: '' }), 'firstName');
+  assert.equal(await field({ phone: '123' }), 'phone');
   assert.equal(await field({ adult: false }), 'adult');
   assert.equal(await field({ referralCode: 'ZZZZ99' }), 'referralCode');
 });

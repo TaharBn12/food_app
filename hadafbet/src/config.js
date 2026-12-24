@@ -41,4 +41,4 @@ export const config = {
   trustProxyHops: num('TRUST_PROXY_HOPS', 0),
 };
 
-export { POINT, referralRules, rules } from './shared/rules.js';
+export { POINT, bonusRules, referralRules, rules, withdrawalRules } from './shared/rules.js';

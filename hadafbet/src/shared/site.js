@@ -6,7 +6,7 @@ export const GAME_IDS = ['rocket', 'dice', 'penalty'];
 
 export const DEFAULT_SITE = {
   announcement: '',
-  banner: { title: 'توقّع مباريات اليوم مجانًا', text: 'سجّل وابدأ بـ 10,000 نقطة افتراضية.' },
+  banner: { title: 'توقّع مباريات اليوم', text: 'سجّل وأودع، ومكافأة 100% على أول إيداع.' },
   topLeagues: ['UEFA Champions League', 'English Premier League', 'UEFA Europa League', 'UEFA Conference League', 'Spanish LALIGA', 'Italian Serie A', 'German Bundesliga', 'French Ligue 1'],
   hidden: [],
   disabledGames: [],
@@ -14,7 +14,7 @@ export const DEFAULT_SITE = {
   bettingOpen: true,
   support: { email: '', telegram: '' },
   depositAccounts: {},
-  info: 'هدف بت موقع توقعات رياضية للتسلية. كل اللعب بنقاط افتراضية بلا قيمة مالية: لا إيداع ولا سحب ولا جوائز مالية. للبالغين 18 سنة فأكثر.',
+  info: 'هدف بت موقع توقعات رياضية. الأرصدة والإيداعات بالدينار الجزائري، وأول إيداع يمنح مكافأة 100% في حساب المكافأة. للبالغين 18 سنة فأكثر.',
 };
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max);

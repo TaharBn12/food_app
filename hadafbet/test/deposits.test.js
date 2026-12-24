@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
 import { config } from '../src/config.js';
-import { depositPoints } from '../src/shared/deposits.js';
+import { depositCredit } from '../src/shared/deposits.js';
 
 let picture = 0;
 // Every request gets its own picture unless the test sends the same one twice on purpose.
@@ -19,7 +19,7 @@ async function serve(t, options) {
   const member = async (username) => {
     const made = await fetch(`${base}/api/register`, {
       method: 'POST', headers: { 'X-Requested-With': 'hadafbet' },
-      body: JSON.stringify({ username, email: `${username}@test.dz`, password: 'password123', adult: true }),
+      body: JSON.stringify({ username, email: `${username}@test.dz`, password: 'password123', confirmPassword: 'password123', firstName: 'Test', lastName: 'User', phone: '0550000000', city: 'Algiers', adult: true }),
     });
     const cookie = made.headers.get('set-cookie').split(';')[0];
     return async (path, body) => {
@@ -36,9 +36,9 @@ async function serve(t, options) {
   return { ...s, base, user, admin, member };
 }
 
-test('a deposit request is stored, reaches the admin, and approval adds points', async (t) => {
+test('a deposit request is stored, reaches the admin, and approval adds money and the first bonus', async (t) => {
   const { user, admin, member } = await serve(t);
-  const before = (await user('me')).user.balance;
+  const before = (await user('me')).user;
   const sent = request();
   const made = await user('deposits', sent);
   assert.equal(made.status, 200);
@@ -57,13 +57,17 @@ test('a deposit request is stored, reaches the admin, and approval adds points',
   assert.equal((await admin(`admin/deposits/${made.id}/receipt`)).receipt, sent.receipt);
   assert.equal((await admin('admin/overview')).counts.pendingDeposits, 1);
 
-  const added = depositPoints(100000, 'DZD');
-  assert.equal(added, 1_000_000);
+  const added = depositCredit(100000, 'DZD');
+  assert.equal(added, 100000);
   const reviewed = await admin(`admin/deposits/${made.id}`, { approve: true });
   assert.equal(reviewed.status, 200);
   assert.equal(reviewed.points, added);
-  assert.equal((await user('me')).user.balance, before + added);
+  assert.equal(reviewed.bonus, added);
+  const after = (await user('me')).user;
+  assert.equal(after.balance, before.balance + added);
+  assert.equal(after.bonusBalance, before.bonusBalance + added);
   assert.equal((await user('deposits')).deposits[0].status, 'approved');
+  assert.equal((await user('deposits')).deposits[0].bonus, added);
   const { notices } = await user('messages');
   assert.equal(notices.length, 1);
   assert.match(notices[0].title, /طلب الإيداع/);
@@ -77,8 +81,8 @@ test('a deposit request is stored, reaches the admin, and approval adds points',
   assert.ok(reviewedRow.reviewed_at > 0);
 
   const { transactions } = await user('wallet');
-  assert.equal(transactions[0].type, 'deposit');
-  assert.equal(transactions[0].amount, added);
+  assert.equal(transactions.find((t) => t.type === 'deposit').amount, added);
+  assert.equal(transactions.find((t) => t.type === 'deposit_bonus').bucket, 'bonus');
   assert.equal((await admin(`admin/deposits/${made.id}`, { approve: true })).status, 409);
 
   const other = await member('player2');
@@ -180,6 +184,22 @@ test('pending requests are capped per player', async (t) => {
     assert.equal((await user('deposits', request({ txid: String(300000000000 + i) }))).status, 200);
   }
   assert.equal((await user('deposits', request({ txid: '400000000000' }))).status, 400);
+});
+
+test('USD deposits convert to DZD, the first deposit gets a 100% bonus, and later ones do not', async (t) => {
+  const { user, admin } = await serve(t);
+  const first = await user('deposits', request({ txid: '811111111111' }));
+  const approved = await admin(`admin/deposits/${first.id}`, { approve: true });
+  assert.equal(approved.points, 100000);
+  assert.equal(approved.bonus, 100000);
+  const second = await user('deposits', request({ txid: '822222222222', method: 'RedotPay', amount: 10 }));
+  const next = await admin(`admin/deposits/${second.id}`, { approve: true });
+  assert.equal(depositCredit(10 * 100, 'USD'), 200000); // 10 USD = 2,000 DZD
+  assert.equal(next.points, 200000);
+  assert.equal(next.bonus, 0);
+  const me = (await user('me')).user;
+  assert.equal(me.balance, 300000); // 3,000 DZD
+  assert.equal(me.bonusBalance, 100000); // 1,000 DZD
 });
 
 test('the admin sets the payment accounts shown on the deposit page', async (t) => {

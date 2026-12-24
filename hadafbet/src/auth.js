@@ -10,6 +10,7 @@ const PARAMS = process.env.HADAFBET_FAST_HASH === '1'
   ? { N: 1024, r: 8, p: 1, maxmem: 8 * 1024 * 1024 }
   : { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 export const sha = (value) => createHash('sha256').update(value).digest('hex');
+const PHONE = /^0[5-7]\d{8}$/;
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);
@@ -43,11 +44,20 @@ export function createAuth(db, wallet, referrals) {
     const email = String(body.email ?? '').trim();
     const password = String(body.password ?? '');
     const code = String(body.referralCode ?? '').trim();
+    const firstName = String(body.firstName ?? '').trim();
+    const lastName = String(body.lastName ?? '').trim();
+    const phone = String(body.phone ?? '').trim();
+    const city = String(body.city ?? '').trim();
     const fail = (field, message) => { throw new AppError(message, 400, { field }); };
 
     if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) fail('username', 'اسم المستخدم من 3 إلى 20 حرفًا لاتينيًا أو رقمًا');
     if (!validEmail(email)) fail('email', 'اكتب بريدًا إلكترونيًا صحيحًا');
     validPassword(password);
+    if (body.confirmPassword !== password) fail('confirmPassword', 'كلمتا المرور غير متطابقتين');
+    if (firstName.length < 2 || firstName.length > 40) fail('firstName', 'اكتب الاسم');
+    if (lastName.length < 2 || lastName.length > 40) fail('lastName', 'اكتب اللقب');
+    if (!PHONE.test(phone)) fail('phone', 'رقم الهاتف 10 أرقام ويبدأ بـ 05 أو 06 أو 07');
+    if (city.length < 2 || city.length > 40) fail('city', 'اكتب المدينة');
     if (body.adult !== true) fail('adult', 'يجب أن يكون عمرك 18 سنة أو أكثر');
     // An admin registers first and is named in the settings afterwards, so nobody can claim the name.
     if (isAdmin(username)) fail('username', 'اسم المستخدم محجوز');
@@ -59,10 +69,10 @@ export function createAuth(db, wallet, referrals) {
       if (await db.get('SELECT 1 FROM users WHERE lower(username) = lower($1)', username)) fail('username', 'اسم المستخدم محجوز');
       if (await db.get('SELECT 1 FROM users WHERE lower(email) = lower($1)', email)) fail('email', 'هذا البريد مسجل من قبل');
       const { id } = await db.get(
-        'INSERT INTO users (username, email, password, referral_code, signup_ip, created_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-        username, email, hash, await referrals.newCode(), sha(ip), Date.now(),
+        'INSERT INTO users (username, email, password, first_name, last_name, phone, city, referral_code, signup_ip, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+        username, email, hash, firstName, lastName, phone, city, await referrals.newCode(), sha(ip), Date.now(),
       );
-      await wallet.move(id, rules.welcomeBonus, 'welcome');
+      if (rules.welcomeBonus) await wallet.move(id, rules.welcomeBonus, 'welcome');
       if (referrer) await referrals.attach(id, referrer.id, sha(ip));
       return id;
     });
@@ -78,7 +88,7 @@ export function createAuth(db, wallet, referrals) {
     return openSession(user.id);
   }
 
-  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified, u.created_at AS "createdAt", '
+  const PUBLIC_FIELDS = 'u.id, u.username, u.email, u.balance, u.bonus_balance AS "bonusBalance", u.phone, u.referral_code AS "referralCode", u.verified_at IS NOT NULL AS verified, u.created_at AS "createdAt", '
     + 'u.first_name AS "firstName", u.last_name AS "lastName", u.city, '
     + '(SELECT COUNT(*) FROM messages m WHERE m.id > u.read_message) + '
     + '(SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL) AS unread';
@@ -103,7 +113,12 @@ export function createAuth(db, wallet, referrals) {
 
   async function saveProfile(userId, body) {
     const clean = (value) => String(value ?? '').trim().slice(0, 40);
-    await db.run('UPDATE users SET first_name = $1, last_name = $2, city = $3 WHERE id = $4', clean(body.firstName), clean(body.lastName), clean(body.city), userId);
+    const firstName = clean(body.firstName);
+    const lastName = clean(body.lastName);
+    const city = clean(body.city);
+    const phone = clean(body.phone);
+    if (phone && !PHONE.test(phone)) throw new AppError('رقم الهاتف 10 أرقام ويبدأ بـ 05 أو 06 أو 07', 400, { field: 'phone' });
+    await db.run('UPDATE users SET first_name = $1, last_name = $2, city = $3, phone = $4 WHERE id = $5', firstName, lastName, city, phone, userId);
   }
 
   return { register, login, openSession, logout, userFor, userById, record, logins, endOthers, saveProfile };

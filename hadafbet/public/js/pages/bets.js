@@ -1,4 +1,4 @@
-import { api, html, points } from '../util.js';
+import { DZD, api, html, money } from '../util.js';
 import { state } from '../state.js';
 import { icon } from '../icons.js';
 import { figures, head } from '../bet-view.js';
@@ -18,9 +18,9 @@ function view({ bets }) {
   const sum = (list, key) => list.reduce((t, b) => t + b[key], 0);
   const settled = shown.filter((b) => b.status !== 'open');
   const net = sum(settled, 'payout') - sum(settled, 'stake');
-  return html`<div class="balance-head"><span class="muted">الرصيد</span><strong>${points(state.user.balance)} <small>نقطة</small></strong></div>
+  return html`<div class="balance-head"><span class="muted">الرصيد</span><strong>${money(state.user.balance)} <small>${DZD}</small></strong></div>
     ${chips('period', PERIODS, period)}${chips('status', FILTERS, status)}
-    <section class="panel"><h2>إحصاءات الفترة</h2><p>التوقعات: <b>${shown.length}</b> · المبلغ: <b>${points(sum(shown, 'stake'))}</b> · صافي المحسومة: <b class="${net > 0 ? 'plus' : ''}" dir="ltr">${net > 0 && '+'}${points(net)}</b></p></section>
+    <section class="panel"><h2>إحصاءات الفترة</h2><p>التوقعات: <b>${shown.length}</b> · المبلغ: <b>${money(sum(shown, 'stake'))} ${DZD}</b> · صافي المحسومة: <b class="${net > 0 ? 'plus' : ''}" dir="ltr">${net > 0 && '+'}${money(net)} ${DZD}</b></p></section>
     ${shown.length ? shown.map((b) => html`<a class="bet-card" href="bet.html?id=${b.id}"><header>${head(b)}${icon('next')}</header>${figures(b)}</a>`)
       : html`<p class="empty box">لا توجد توقعات هنا. <a href="upcoming.html">تصفح المباريات القادمة</a></p>`}`;
 }

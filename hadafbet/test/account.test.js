@@ -25,7 +25,10 @@ async function serve(t, enabled = true) {
     });
     return { status: response.status, cookie: response.headers.get('set-cookie')?.split(';')[0], ...(await response.json()) };
   };
-  const join = (name, extra = {}) => call('register', { username: name, email: `${name}@test.dz`, password: 'password123', adult: true, ...extra });
+  const join = (name, extra = {}) => call('register', {
+    username: name, email: `${name}@test.dz`, password: 'password123', confirmPassword: 'password123',
+    firstName: 'Test', lastName: 'User', phone: '0550000000', city: 'Algiers', adult: true, ...extra,
+  });
   const mailed = async (page, to) => {
     for (let i = 0; i < 100; i++) {
       const found = inbox.findLast((m) => m.path.startsWith(page) && (!to || m.to === to));
@@ -133,8 +136,8 @@ test('the admin panel is for named admins: blocks accounts and reviews held refe
   assert.equal((await call(`admin/referrals/${held[0].id}`, { approve: true }, boss.cookie)).status, 409); // no second bonus
   assert.equal((await call(`admin/referrals/${held[1].id}`, { approve: false }, boss.cookie)).status, 200);
   const row = (id) => db.get('SELECT balance, referral_status AS status, referred_by AS by FROM users WHERE id = $1', id);
-  assert.deepEqual(await row(held[0].id), { balance: 1_050_000, status: 'pending', by: boss.user.id });
-  assert.deepEqual(await row(held[1].id), { balance: 1_000_000, status: 'none', by: null });
+  assert.deepEqual(await row(held[0].id), { balance: 50_000, status: 'pending', by: boss.user.id });
+  assert.deepEqual(await row(held[1].id), { balance: 0, status: 'none', by: null });
 
   const { users, more } = await call('admin/users?q=FRIEND1', undefined, boss.cookie);
   assert.deepEqual([users.length, more, 'password' in users[0]], [1, false, false]);

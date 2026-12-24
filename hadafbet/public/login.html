@@ -19,7 +19,10 @@
     <nav id="sidebar" aria-label="الرياضات والبطولات"></nav>
     <main id="view" tabindex="-1">
       <section class="auth">
-        <h1>تسجيل الدخول</h1>
+        <header class="auth-head">
+          <h1>تسجيل الدخول</h1>
+          <p class="lead">أدخل اسم المستخدم أو البريد الإلكتروني وكلمة المرور للوصول إلى حسابك.</p>
+        </header>
         <form method="post" novalidate>
           <div class="field">
             <label for="f-identity">اسم المستخدم أو البريد</label>
@@ -28,7 +31,10 @@
           </div>
           <div class="field">
             <label for="f-password">كلمة المرور</label>
-            <input id="f-password" name="password" type="password" autocomplete="current-password" required dir="ltr" aria-describedby="e-password">
+            <div class="pw-wrap">
+              <input id="f-password" name="password" type="password" autocomplete="current-password" required dir="ltr" aria-describedby="e-password">
+              <button type="button" class="pw-toggle" data-toggle-password="f-password" aria-label="إظهار كلمة المرور">إظهار</button>
+            </div>
             <small id="e-password"></small>
           </div>
           <p class="form-error" role="alert"></p>

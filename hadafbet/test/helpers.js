@@ -15,8 +15,14 @@ export async function setup(options = {}) {
   const app = createApp(db, options);
   let n = 0;
   const addUser = async (referralCode, ip = `10.0.0.${++n}`) => {
-    const { token } = await app.auth.register({ username: `user_${++n}`, email: `u${n}@test.dz`, password: 'password123', adult: true, referralCode }, ip);
-    return app.auth.userFor(token);
+    const { token } = await app.auth.register({
+      username: `user_${++n}`, email: `u${n}@test.dz`, password: 'password123', confirmPassword: 'password123',
+      firstName: 'Test', lastName: 'Player', phone: '0550000000', city: 'Algiers', adult: true, referralCode,
+    }, ip);
+    const user = await app.auth.userFor(token);
+    // Most tests start with money in the main balance; new accounts start at zero.
+    await app.wallet.move(user.id, 10_000 * 100, 'welcome');
+    return app.auth.userById(user.id);
   };
   const match = (id, over = {}) => ({
     id, sport: 'football', league: 'L', home: 'A', away: 'B', startsAt: Date.now() + 3_600_000, status: 'upcoming',

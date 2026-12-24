@@ -1,5 +1,5 @@
 /** The live crash game. The page is drawn once and then only updated, so inputs keep what is typed. */
-import { $, $$, api, html, mount, points, store, toast } from '../util.js';
+import { $, $$, DZD, api, html, money, mount, store, toast } from '../util.js';
 import { state } from '../state.js';
 import { setBalance, start } from '../shell.js';
 import { CRASH, crashPoint, multiplierAt, sha256, timeFor } from '../shared/crash.js';
@@ -25,9 +25,9 @@ const PLANE = html`<svg viewBox="0 0 64 40" aria-hidden="true"><path fill="#ff7f
 const SPARKS = Array.from({ length: 18 }, (_, i) => [i * 20 + (i % 3) * 6, 40 + (i % 4) * 16, ['#ffd25a', '#ff8a3d', '#ff4d6d', '#fff'][i % 4]]);
 
 const betForm = (p, i) => html`<form class="crash-bet" data-slot="${i}" novalidate>
-  <label class="check"><input type="checkbox" name="useAuto" ${p.useAuto && html`checked`}> اسحب نقاطك تلقائيًا عند المضاعف</label>
+  <label class="check"><input type="checkbox" name="useAuto" ${p.useAuto && html`checked`}> اسحب ربحك تلقائيًا عند المضاعف</label>
   <input type="number" inputmode="decimal" name="auto" min="1.01" max="${CRASH.cap}" step="0.01" value="${p.auto}" aria-label="مضاعف السحب التلقائي">
-  <label for="stake-${i}">المبلغ بالنقاط</label>
+  <label for="stake-${i}">المبلغ (د.ج)</label>
   <input id="stake-${i}" type="number" inputmode="decimal" name="stake" min="10" step="any" value="${p.stake}">
   <label class="check"><input type="checkbox" name="repeatNow" ${p.repeatNow && html`checked`}> العب تلقائيًا كل جولة</label>
   <button class="btn primary wide crash-go"></button>
@@ -65,15 +65,15 @@ function paintButtons() {
     if (mode !== p.mode) Object.assign(p, { mode, since: performance.now() });
     button.dataset.mode = mode;
     button.textContent = {
-      bet: `العب ${points(p.stake * 100)}`,
+      bet: `العب ${money(p.stake * 100)} ${DZD}`,
       cancel: 'إلغاء',
-      cash: p.bet && `اسحب ${points(Math.floor(p.bet.stake * multiplierAt(elapsed())))}`,
-      done: p.bet && `سحبت ${points(p.bet.payout)}`,
+      cash: p.bet && `اسحب ${money(Math.floor(p.bet.stake * multiplierAt(elapsed())))} ${DZD}`,
+      done: p.bet && `سحبت ${money(p.bet.payout)} ${DZD}`,
       queue: 'العب في الجولة التالية',
       unqueue: 'في انتظار الجولة التالية (إلغاء)',
     }[mode];
     const at = p.useAuto ? p.auto : 0;
-    $('.win-line', form).textContent = at ? `العائد عند الفوز: ${points(Math.floor(p.stake * at * 100 + 1e-6))} نقطة` : 'اسحب يدويًا قبل الانفجار';
+    $('.win-line', form).textContent = at ? `العائد عند الفوز: ${money(Math.floor(p.stake * at * 100 + 1e-6))} ${DZD}` : 'اسحب يدويًا قبل الانفجار';
   }
 }
 
@@ -127,8 +127,8 @@ function animate() {
 function lists() {
   if (!$('.crash')) return;
   mount($('.crash-past'), html`${round.history.map((r) => html`<button type="button" class="${level(r.crash)}" data-action="verify" data-round="${r.round}">${x(r.crash)}</button>`)}`);
-  mount($('.crash-players'), html`<h2>لاعبو الجولة (${round.players}) · ${points(round.total)} نقطة</h2>${round.bets.length
-    ? html`<div class="table-wrap"><table><thead><tr><th>اللاعب</th><th>المبلغ</th><th>المضاعف</th><th>العائد</th></tr></thead><tbody>${round.bets.map((b) => html`<tr class="${b.cashed ? 'out' : ''}"><td><bdi>${b.name}</bdi></td><td>${points(b.stake)}</td><td><bdi dir="ltr">${b.cashed ? x(b.cashed) : '–'}</bdi></td><td>${b.cashed ? points(b.payout) : '–'}</td></tr>`)}</tbody></table></div>`
+  mount($('.crash-players'), html`<h2>لاعبو الجولة (${round.players}) · ${money(round.total)} ${DZD}</h2>${round.bets.length
+    ? html`<div class="table-wrap"><table><thead><tr><th>اللاعب</th><th>المبلغ</th><th>المضاعف</th><th>العائد</th></tr></thead><tbody>${round.bets.map((b) => html`<tr class="${b.cashed ? 'out' : ''}"><td><bdi>${b.name}</bdi></td><td>${money(b.stake)} ${DZD}</td><td><bdi dir="ltr">${b.cashed ? x(b.cashed) : '–'}</bdi></td><td>${b.cashed ? `${money(b.payout)} ${DZD}` : '–'}</td></tr>`)}</tbody></table></div>`
     : html`<p class="muted">لا يوجد لاعبون في هذه الجولة بعد.</p>`}`);
   $('.crash-fair').textContent = round.hash ? `بصمة الجولة ${round.round}: ${round.hash}` : '';
 }
@@ -206,7 +206,7 @@ start({
     'crash-you': ({ round: id, bet, balance }) => {
       if (round?.round === id && panels[bet.slot].bet) panels[bet.slot].bet = bet;
       setBalance(balance);
-      if (bet.cashed) toast(`ربحت ${points(bet.payout)} نقطة عند ${x(bet.cashed)}`, 'good');
+      if (bet.cashed) toast(`ربحت ${money(bet.payout)} ${DZD} عند ${x(bet.cashed)}`, 'good');
       paintButtons();
     },
   },

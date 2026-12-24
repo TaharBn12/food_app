@@ -10,6 +10,7 @@ import { createCrash } from './shared/crash.js';
 import { createDetails } from './shared/details.js';
 import { createCatalog } from './shared/catalog.js';
 import { createEspn } from './shared/espn.js';
+import { deriveMarkets } from './shared/markets.js';
 import { games } from './shared/games.js';
 import { referralRules, rules } from './shared/rules.js';
 import { DEFAULT_SITE } from './shared/site.js';
@@ -33,14 +34,14 @@ function update(change) {
   return result;
 }
 const me = (db) => db.users.find((u) => u.id === db.session);
-const publicUser = (u) => (u ? { id: u.id, username: u.username, email: u.email, balance: u.balance, referralCode: u.code, firstName: u.firstName ?? '', lastName: u.lastName ?? '', city: u.city ?? '', createdAt: u.createdAt ?? null, unread: 0 } : null);
+const publicUser = (u) => (u ? { id: u.id, username: u.username, email: u.email, balance: u.balance, bonusBalance: u.bonusBalance ?? 0, phone: u.phone ?? '', referralCode: u.code, firstName: u.firstName ?? '', lastName: u.lastName ?? '', city: u.city ?? '', createdAt: u.createdAt ?? null, unread: 0 } : null);
 function need(db) {
   const user = me(db);
   if (!user) throw new AppError('سجّل الدخول أولًا', 401);
   return user;
 }
 function move(db, user, amount, type) {
-  if (user.balance + amount < 0) throw new AppError('رصيدك من النقاط غير كافٍ', 402);
+  if (user.balance + amount < 0) throw new AppError('رصيدك غير كافٍ', 402);
   user.balance += amount;
   db.transactions.unshift({ id: db.nextId++, user: user.id, type, amount, balance_after: user.balance, created_at: Date.now() });
   db.transactions.length = Math.min(db.transactions.length, 200);
@@ -60,9 +61,13 @@ async function hash(password, salt) {
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 200_000 }, key, 256));
 }
 
-async function register({ username = '', email = '', password = '', referralCode = '', adult }) {
+async function register({ username = '', email = '', password = '', confirmPassword = '', firstName = '', lastName = '', phone = '', city = '', referralCode = '', adult }) {
   username = username.trim();
   email = email.trim();
+  firstName = firstName.trim();
+  lastName = lastName.trim();
+  phone = phone.trim();
+  city = city.trim();
   const fail = (field, message) => { throw new AppError(message, 400, { field }); };
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) fail('username', 'اسم المستخدم من 3 إلى 20 حرفًا لاتينيًا أو رقمًا');
@@ -70,14 +75,19 @@ async function register({ username = '', email = '', password = '', referralCode
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('email', 'اكتب بريدًا إلكترونيًا صحيحًا');
   if (load().users.some((u) => same(u.email, email))) fail('email', 'هذا البريد مسجل من قبل');
   if (password.length < 8) fail('password', 'كلمة المرور 8 أحرف على الأقل');
+  if (confirmPassword !== password) fail('confirmPassword', 'كلمتا المرور غير متطابقتين');
+  if (firstName.length < 2) fail('firstName', 'اكتب الاسم');
+  if (lastName.length < 2) fail('lastName', 'اكتب اللقب');
+  if (!/^0[5-7]\d{8}$/.test(phone)) fail('phone', 'رقم الهاتف 10 أرقام ويبدأ بـ 05 أو 06 أو 07');
+  if (city.length < 2) fail('city', 'اكتب المدينة');
   if (adult !== true) fail('adult', 'يجب أن يكون عمرك 18 سنة أو أكثر');
   const salt = newCode() + newCode();
   const secret = await hash(password, salt);
   return update((db) => {
-    const user = { id: db.nextId++, username, email, salt, secret, balance: 0, code: newCode(), refilledAt: 0, createdAt: Date.now() };
+    const user = { id: db.nextId++, username, email, salt, secret, firstName, lastName, phone, city, balance: 0, bonusBalance: 0, code: newCode(), createdAt: Date.now() };
     db.users.push(user);
     db.session = user.id;
-    move(db, user, rules.welcomeBonus, 'welcome');
+    if (rules.welcomeBonus) move(db, user, rules.welcomeBonus, 'welcome');
     if (/^[A-Za-z0-9]{4,12}$/.test(referralCode.trim())) move(db, user, referralRules.inviteeBonus, 'invitee_bonus');
     return { user: publicUser(user) };
   });
@@ -149,17 +159,6 @@ function playGame(name, body) {
     move(db, user, -stake, 'game');
     if (payout) move(db, user, payout, 'game_win');
     return { outcome, payout, balance: user.balance };
-  });
-}
-
-function refill() {
-  return update((db) => {
-    const user = need(db);
-    if (user.balance >= rules.refillBelow) throw new AppError('التعبئة المجانية متاحة عندما ينزل رصيدك تحت 100 نقطة');
-    if (Date.now() - user.refilledAt < 86_400_000) throw new AppError('استعملت التعبئة المجانية خلال آخر 24 ساعة');
-    user.refilledAt = Date.now();
-    move(db, user, rules.refillTo - user.balance, 'refill');
-    return { balance: user.balance };
   });
 }
 
@@ -248,7 +247,7 @@ const feed = {
     for (const m of list) {
       const before = rows.get(m.id);
       if (before && over(before)) continue;
-      const row = { ...m, seenAt: now, ...(over(m) && { finishedAt: now }) };
+      const row = { ...m, markets: over(m) ? (m.markets ?? {}) : deriveMarkets(m.markets, m.sport), seenAt: now, ...(over(m) && { finishedAt: now }) };
       rows.set(row.id, row);
       if (!before || JSON.stringify(serialize(before)) !== JSON.stringify(serialize(row))) changed.push(row.id);
       const h2h = row.markets.h2h;
@@ -325,8 +324,8 @@ async function handle(path, body) {
   if (path === 'messages/read' || path === 'sessions/end-others') return { ok: true };
   if (path === 'logins') return { logins: [] };
   if (path === 'profile') return update((db) => {
-    const { firstName, lastName, city } = body;
-    Object.assign(need(db), { firstName: String(firstName).slice(0, 40), lastName: String(lastName).slice(0, 40), city: String(city).slice(0, 40) });
+    const { firstName, lastName, city, phone } = body;
+    Object.assign(need(db), { firstName: String(firstName).slice(0, 40), lastName: String(lastName).slice(0, 40), city: String(city).slice(0, 40), phone: String(phone ?? '').slice(0, 40) });
     return { ok: true };
   });
   if (path === 'me') return { user: publicUser(need(load())) };
@@ -349,7 +348,6 @@ async function handle(path, body) {
   if (path === 'logout') return update((db) => { db.session = null; return {}; });
   if (path === 'bets') return post ? placeBet(body) : { bets: load().bets.filter((b) => b.user === need(load()).id) };
   if (path === 'wallet') return { transactions: load().transactions.filter((t) => t.user === need(load()).id).slice(0, 50) };
-  if (path === 'wallet/refill') return refill();
   if (path === 'crash') {
     const game = crash();
     if (game.state().phase === 'idle') await game.start();

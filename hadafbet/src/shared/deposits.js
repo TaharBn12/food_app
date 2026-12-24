@@ -16,6 +16,10 @@ export const DEPOSIT_METHODS = [
 
 export const methodSpec = (name) => DEPOSIT_METHODS.find((m) => m.name === name);
 
-/** Points (in hundredths) an approved deposit adds, per whole unit of the currency. */
-export const DEPOSIT_RATES = { DZD: 10, USD: 2_000 };
-export const depositPoints = (amount, currency) => Math.round((amount / 100) * DEPOSIT_RATES[currency]) * 100;
+export const WITHDRAW_METHODS = ['Baridi Mob', 'RedotPay', 'تحويل بنكي'];
+
+/** 1 USD is added as 200 DZD. */
+export const USD_TO_DZD = 200;
+
+/** Money (in hundredths of DZD) an approved deposit adds to the balance. */
+export const depositCredit = (amount, currency) => Math.round(currency === 'USD' ? amount * USD_TO_DZD : amount);

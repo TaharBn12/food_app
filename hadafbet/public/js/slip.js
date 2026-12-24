@@ -1,4 +1,4 @@
-import { $, $$, api, html, mount, points, price, store, toast, uuid } from './util.js';
+import { $, $$, DZD, api, html, money, mount, price, store, toast, uuid } from './util.js';
 import { marketName, selectionName, state } from './state.js';
 import { icon } from './icons.js';
 import { prefs } from './prefs.js';
@@ -9,6 +9,7 @@ const slip = {
   mode: saved.mode === 'single' ? 'single' : 'multi',
   stake: saved.stake ?? '100',
   accept: saved.accept ?? false,
+  useBonus: false,
   busy: false,
 };
 let requestId = uuid(); // changes with the slip, so a retried request cannot bet twice
@@ -29,6 +30,14 @@ function current(item) {
 function changed(item) {
   const now = current(item);
   return Boolean(now) && (now.odds !== item.odds || now.line !== item.line);
+}
+
+/** The bonus account pays only for 3 matches, odds 1.40+, on match result or double chance. */
+function bonusEligible() {
+  const rules = state.rules.bonus ?? { legs: 3, minOdds: 1.4, markets: ['h2h', 'double_chance'] };
+  if (slip.mode !== 'multi' || slip.items.length !== rules.legs) return false;
+  if (new Set(slip.items.map((s) => s.matchId)).size !== rules.legs) return false;
+  return slip.items.every((s) => rules.markets.includes(s.market) && (current(s)?.odds ?? s.odds) >= rules.minOdds);
 }
 
 export function toggle(matchId, market, selection) {
@@ -78,7 +87,7 @@ const emptySlip = () => html`<p class="empty"><b>قسيمتك فارغة</b><br>
   <ul class="slip-options">
     ${option('upcoming.html#search', 'search', 'البحث عن مباراة', 'ابحث باسم الفريق أو البطولة')}
     ${!state.site.hidden.includes('daily') && option('daily.html', 'stack', 'تراكمي اليوم', 'اختيارات جاهزة')}
-    ${option(state.user ? 'wallet.html' : 'register.html', 'wallet', state.user ? 'محفظتي' : 'إنشاء حساب', state.user ? `رصيدك ${points(state.user.balance)} نقطة` : '10,000 نقطة مجانية')}
+    ${option(state.user ? 'wallet.html' : 'register.html', 'wallet', state.user ? 'محفظتي' : 'إنشاء حساب', state.user ? `رصيدك ${money(state.user.balance)} ${DZD}` : 'سجّل وأودع للبدء')}
   </ul>
   <form class="slip-load"><label for="slip-code">تحميل قسيمة برمزها</label><div><input id="slip-code" name="code" dir="ltr" autocomplete="off" required><button class="btn">تحميل</button></div></form>`;
 
@@ -98,9 +107,9 @@ export function renderSlip() {
         <button data-action="slip-mode" data-mode="single" aria-pressed="${slip.mode === 'single'}">فردية</button></div>`}
       <ul class="slip-items"></ul>
       <form class="slip-form">
-        <label for="stake">${several && slip.mode === 'single' ? 'المبلغ لكل توقع' : 'المبلغ بالنقاط'}</label>
+        <label for="stake">${several && slip.mode === 'single' ? 'المبلغ لكل توقع' : 'المبلغ (د.ج)'}</label>
         <input id="stake" name="stake" type="number" inputmode="decimal" min="10" step="any" required value="${slip.stake}">
-        <small class="muted">من ${points(state.rules.minStake ?? 1000)} إلى ${points(state.rules.maxStake ?? 5_000_000)} نقطة</small>
+        <small class="muted">من ${money(state.rules.minStake ?? 1000)} إلى ${money(state.rules.maxStake ?? 5_000_000)} ${DZD}</small>
         <div class="chips">${prefs.stakes.map((n) => html`<button type="button" data-action="slip-stake" data-value="${n}">${n}</button>`)}</div>
         <label class="check"><input type="checkbox" name="accept" ${slip.accept && html`checked`}> قبول تغيّر الأسعار تلقائيًا</label>
         <div class="slip-summary"></div>
@@ -133,11 +142,20 @@ export function refreshSlip() {
   const t = totals();
   const closed = slip.items.some((s) => !current(s));
   const paused = state.site.bettingOpen === false;
+  const eligible = bonusEligible();
+  if (!eligible) slip.useBonus = false;
+  const hasBonus = Boolean(state.user?.bonusBalance > 0);
   const label = paused ? 'التوقعات متوقفة مؤقتًا' : slip.busy ? 'جارٍ التأكيد…' : closed ? 'بعض التوقعات مغلقة' : !state.user ? 'سجّل الدخول للتوقع' : slip.items.some(changed) ? 'قبول الأسعار الجديدة' : 'تأكيد التوقع';
+  const rules = state.rules.bonus ?? { legs: 3, minOdds: 1.4 };
+  const bonusNote = !eligible
+    ? html`<small class="muted bonus-hint">رصيد المكافأة: ${rules.legs} مباريات، كل سعر ${rules.minOdds} أو أكثر، وعلى النتيجة أو الفرصة المزدوجة فقط.</small>`
+    : slip.useBonus ? html`<small class="muted bonus-hint">سيُخصم المبلغ من حساب المكافأة، والأرباح تُضاف إلى الرصيد الرئيسي.</small>` : '';
+  const bonusBox = hasBonus ? html`<label class="check bonus-check"><input type="checkbox" name="useBonus" ${slip.useBonus ? html`checked` : ''} ${eligible ? '' : html`disabled`}> استعمال رصيد المكافأة (${money(state.user.bonusBalance)} ${DZD})</label>${bonusNote}` : '';
   mount($('#slip .slip-summary'), html`
+    ${bonusBox}
     ${!t.single && html`<p><span>السعر الإجمالي</span><b>${price(t.odds)}</b></p>`}
-    <p><span>المبلغ الإجمالي</span><b>${points(t.cost)}</b></p>
-    <p class="payout"><span>العائد المحتمل</span><b>${points(t.payout)}</b></p>
+    <p><span>المبلغ الإجمالي</span><b>${money(t.cost)} ${DZD}</b></p>
+    <p class="payout"><span>العائد المحتمل</span><b>${money(t.payout)} ${DZD}</b></p>
     <button class="btn primary wide" ${(slip.busy || closed || paused) && html`disabled`}>${label}</button>`);
 }
 
@@ -155,11 +173,12 @@ async function submit() {
   refreshSlip();
   try {
     const { user } = await api('bets', {
-      requestId, mode: slip.mode, stake: Number(slip.stake), acceptChanges: slip.accept,
+      requestId, mode: slip.mode, stake: Number(slip.stake), acceptChanges: slip.accept, useBonus: slip.useBonus && bonusEligible(),
       selections: slip.items.map(({ matchId, market, selection, odds, line }) => ({ matchId, market, selection, odds, line })),
     });
     const several = slip.items.length > 1 && slip.mode === 'single';
     slip.items = [];
+    slip.useBonus = false;
     slip.busy = false;
     save();
     renderSlip();
@@ -188,7 +207,7 @@ export const slipActions = {
       toast(code);
     }
   },
-  'slip-clear': () => { slip.items = []; save(); renderSlip(); },
+  'slip-clear': () => { slip.items = []; slip.useBonus = false; save(); renderSlip(); },
   'slip-mode': (el) => { slip.mode = el.dataset.mode; save(); renderSlip(); },
   'slip-remove': (el) => { slip.items = slip.items.filter((s) => keyOf(s) !== el.dataset.key); save(); renderSlip(); },
   'slip-stake': (el) => { slip.stake = el.dataset.value; $('#stake').value = slip.stake; save(); refreshSlip(); },
@@ -204,6 +223,7 @@ export function initSlip(callbacks) {
     if (!event.target.name || event.target.name === 'code') return;
     if (event.target.name === 'stake') slip.stake = event.target.value;
     if (event.target.name === 'accept') slip.accept = event.target.checked;
+    if (event.target.name === 'useBonus') slip.useBonus = event.target.checked;
     save();
     refreshSlip();
   });

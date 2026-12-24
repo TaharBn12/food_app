@@ -1,5 +1,5 @@
 import { AppError } from './errors.js';
-import { rules } from './config.js';
+import { bonusRules, rules } from './config.js';
 import { combinedOdds, gradeSelection, parseStake, settlement } from './shared/bets.js';
 
 export function createBetting(db, wallet, referrals, matches, notify = () => {}) {
@@ -27,10 +27,24 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
     return { selections, changed };
   }
 
+  /** The bonus account only pays for a 3-match combined slip on result or double chance, each at 1.40 or more. */
+  function checkBonus(selections, multi) {
+    if (!multi || selections.length !== bonusRules.legs) {
+      throw new AppError(`قسيمة رصيد المكافأة تحتاج ${bonusRules.legs} مباريات في قسيمة مجمعة`);
+    }
+    if (selections.some((s) => s.odds < bonusRules.minOdds)) {
+      throw new AppError(`كل اختيار في قسيمة المكافأة يجب أن يكون بسعر ${bonusRules.minOdds} أو أكثر`);
+    }
+    if (selections.some((s) => !bonusRules.markets.includes(s.market))) {
+      throw new AppError('رصيد المكافأة يُلعب فقط على نتيجة المباراة أو الفرصة المزدوجة');
+    }
+  }
+
   /** mode "single" places one bet per selection; "multi" combines them into one. */
   async function place(userId, body) {
     const stake = parseStake(body.stake);
     const requestId = String(body.requestId ?? '');
+    const useBonus = body.useBonus === true;
     if (!/^[\w-]{8,64}$/.test(requestId)) throw new AppError('طلب غير صالح');
 
     return db.tx(async () => {
@@ -49,18 +63,24 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
       if (multi && new Set(selections.map((s) => s.matchId)).size !== selections.length) {
         throw new AppError('لا يمكن جمع اختيارين من المباراة نفسها في قسيمة مجمعة');
       }
+      if (useBonus) {
+        checkBonus(selections, multi);
+        const { bonus_balance: bonusBalance } = await db.get('SELECT bonus_balance FROM users WHERE id = $1', userId);
+        if (bonusBalance < stake) throw new AppError('رصيد المكافأة غير كافٍ لهذا المبلغ', 402);
+      }
+      const fundedBy = useBonus ? 'bonus' : 'main';
       const betIds = [];
       for (const [i, group] of (multi ? [selections] : selections.map((s) => [s])).entries()) {
         const odds = combinedOdds(group);
         const { id: betId } = await db.get(
-          'INSERT INTO bets (user_id, request_id, stake, odds, created_at) VALUES ($1,$2,$3,$4,$5) RETURNING id',
-          userId, `${requestId}:${i}`, stake, odds, Date.now(),
+          'INSERT INTO bets (user_id, request_id, stake, odds, funded_by, created_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+          userId, `${requestId}:${i}`, stake, odds, fundedBy, Date.now(),
         );
         for (const s of group) {
           await db.run('INSERT INTO bet_selections (bet_id, match_id, market, selection, line, odds) VALUES ($1,$2,$3,$4,$5,$6)',
             betId, s.matchId, s.market, s.selection, s.line, s.odds);
         }
-        await wallet.move(userId, -stake, 'bet', `bet:${betId}`);
+        await wallet.move(userId, -stake, useBonus ? 'bet_bonus' : 'bet', `bet:${betId}`, fundedBy);
         betIds.push(betId);
       }
       return { betIds };
@@ -76,7 +96,9 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
     const { status, payout } = outcome;
 
     await db.run('UPDATE bets SET status = $1, payout = $2, settled_at = $3 WHERE id = $4', status, payout, Date.now(), betId);
-    if (payout) await wallet.move(bet.user_id, payout, status === 'void' ? 'bet_void' : 'bet_win', `bet:${betId}`);
+    // A void bonus bet goes back to the bonus account; winnings go to the main balance.
+    const bucket = bet.funded_by === 'bonus' && status === 'void' ? 'bonus' : 'main';
+    if (payout) await wallet.move(bet.user_id, payout, status === 'void' ? 'bet_void' : 'bet_win', `bet:${betId}`, bucket);
     if (status !== 'void') await referrals.onWager(bet.user_id, bet.stake, 'bet', betId);
     db.afterCommit(() => notify(bet.user_id, { betId, status, payout }));
   }
@@ -101,7 +123,7 @@ export function createBetting(db, wallet, referrals, matches, notify = () => {})
   }
 
   async function forUser(userId) {
-    const bets = await db.all('SELECT id, stake, odds, status, payout, created_at, settled_at FROM bets WHERE user_id = $1 ORDER BY id DESC LIMIT 100', userId);
+    const bets = await db.all('SELECT id, stake, odds, status, payout, funded_by, created_at, settled_at FROM bets WHERE user_id = $1 ORDER BY id DESC LIMIT 100', userId);
     const legs = await db.all(
       `SELECT s.bet_id, s.match_id, s.market, s.selection, s.line, s.odds, s.result, m.home, m.away, m.home_logo, m.away_logo,
               m.league, m.sport, m.status AS match_status, m.home_score, m.away_score

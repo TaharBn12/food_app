@@ -11,7 +11,7 @@ async function serve(t) {
   const member = async (username) => {
     const made = await fetch(`${base}/register`, {
       method: 'POST', headers: { 'X-Requested-With': 'hadafbet' },
-      body: JSON.stringify({ username, email: `${username}@test.dz`, password: 'password123', adult: true }),
+      body: JSON.stringify({ username, email: `${username}@test.dz`, password: 'password123', confirmPassword: 'password123', firstName: 'Test', lastName: 'User', phone: '0550000000', city: 'Algiers', adult: true }),
     });
     const cookie = made.headers.get('set-cookie').split(';')[0];
     return async (path, body) => {
@@ -23,6 +23,8 @@ async function serve(t) {
   };
   const user = await member('player1');
   const admin = await member('boss1');
+  const { id } = await s.db.get("SELECT id FROM users WHERE username = 'player1'");
+  await s.app.wallet.move(id, 10_000 * 100, 'test');
   config.admins.push('boss1');
   t.after(() => config.admins.splice(config.admins.indexOf('boss1'), 1));
   return { ...s, user, admin };

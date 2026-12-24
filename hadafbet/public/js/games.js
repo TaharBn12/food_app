@@ -1,4 +1,4 @@
-import { $, api, html, points, store, toast } from './util.js';
+import { $, DZD, api, html, money, store, toast } from './util.js';
 import { state } from './state.js';
 import { setBalance } from './shell.js';
 import { diceTable, throwDice } from './dice3d.js';
@@ -28,7 +28,7 @@ function gameView(id) {
   if (state.site.disabledGames.includes(id)) return html`<p class="empty box">هذه اللعبة متوقفة مؤقتًا.</p>`;
   return html`<form class="panel game" data-form="game" data-game="${id}">${stages[id]()}
       <p id="result" role="status">${g.text}</p>
-      <label for="game-stake">المبلغ بالنقاط</label>
+      <label for="game-stake">المبلغ (د.ج)</label>
       <input id="game-stake" type="number" inputmode="decimal" min="10" step="any" value="${store.read('hb_game_stake', 100)}" required>
       ${state.user ? html`<button class="btn primary wide">${g.go}</button>` : html`<a class="btn primary wide" href="login.html?next=${id}.html">سجّل الدخول للعب</a>`}
       <p class="muted" id="win-line"></p></form>`;
@@ -40,7 +40,7 @@ function updateGameForm() {
   const stake = Number($('#game-stake').value) || 0;
   let multiplier = 1.45;
   if (form.dataset.game === 'dice') multiplier = DICE_PAYS[$('[name=pick]:checked').value];
-  $('#win-line').textContent = `العائد عند الفوز: ${points(Math.floor(stake * multiplier * 100 + 1e-6))} نقطة`;
+  $('#win-line').textContent = `العائد عند الفوز: ${money(Math.floor(stake * multiplier * 100 + 1e-6))} ${DZD}`;
 }
 
 const inputs = {
@@ -81,7 +81,7 @@ async function playGame(form) {
     if (form.isConnected) {
       const text = await reveals[id](outcome, payout > 0);
       result.className = payout ? 'won' : 'lost';
-      result.textContent = `${text}. ${payout ? `العائد ${points(payout)}` : `خسرت ${points(stake * 100)}`} نقطة`;
+      result.textContent = `${text}. ${payout ? `العائد ${money(payout)}` : `خسرت ${money(stake * 100)}`} ${DZD}`;
     }
     setBalance(balance);
   } catch (error) {

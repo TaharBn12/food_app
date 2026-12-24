@@ -7,7 +7,7 @@ import { draw, params, start } from '../shell.js';
 
 const id = params.get('id') ?? '';
 const SHORT = { home: '1', draw: 'X', away: '2' };
-const FILTERS = { all: 'كل الأسواق', h2h: 'النتيجة', totals: 'المجموع', spread: 'هانديكاب', chart: 'تغيّر الأسعار' };
+const FILTERS = { all: 'كل الأسواق', h2h: 'النتيجة', double_chance: 'فرصة مزدوجة', draw_no_bet: 'تعادل لا يُحسب', btts: 'كلا الفريقين يسجل', totals: 'المجموع', spread: 'هانديكاب', chart: 'تغيّر الأسعار' };
 const STATS = {
   possessionPct: 'الاستحواذ %', totalShots: 'التسديدات', shotsOnTarget: 'على المرمى', wonCorners: 'الركنيات', foulsCommitted: 'الأخطاء', yellowCards: 'بطاقات صفراء', redCards: 'بطاقات حمراء',
   fieldGoalPct: 'دقة التصويب %', threePointFieldGoalPct: 'دقة الثلاثيات %', totalRebounds: 'المتابعات', assists: 'التمريرات الحاسمة', steals: 'السرقات', turnovers: 'فقدان الكرة',
@@ -27,7 +27,7 @@ const score = (m) => (m.status === 'upcoming' ? 'VS'
 function status(m) {
   if (m.status === 'live') return html`<bdi dir="ltr" class="live-min" data-f="minute">${minuteText(m)}</bdi> <span data-f="detail">${m.detail}</span>`;
   if (m.status === 'finished') return html`انتهت · <bdi>${shortDate(m.startsAt)}</bdi>`;
-  if (m.status === 'cancelled') return 'أُلغيت المباراة وأُعيدت النقاط';
+  if (m.status === 'cancelled') return 'أُلغيت المباراة وأُعيد المبلغ';
   return html`${dayName(m.startsAt)} · <bdi>${time(m.startsAt)}</bdi>`;
 }
 const game = (g) => html`<li><span>${badge(g.home, g.homeLogo)}<bdi>${g.home}</bdi></span>
@@ -59,6 +59,9 @@ function slides(m) {
 /* ---------- markets ---------- */
 function label(m, key, side, line) {
   if (key === 'h2h') return SHORT[side];
+  if (key === 'double_chance') return side;
+  if (key === 'draw_no_bet') return html`<bdi>${m[side]}</bdi>`;
+  if (key === 'btts') return side === 'yes' ? 'نعم' : 'لا';
   if (key === 'spread') return html`<bdi>${m[side]}</bdi> <bdi dir="ltr">(${signed(side === 'home' ? line : -line)})</bdi>`;
   return selectionName(key, side, line, m);
 }
@@ -88,6 +91,7 @@ function view() {
     </section>
     <div class="sheet"><div class="filters swipe" data-swipe="filters" role="group" aria-label="الأسواق">${filters.map((key) => html`<button data-action="filter" data-key="${key}" aria-pressed="${key === filter}">${FILTERS[key]}</button>`)}</div></div>
     ${m.computed && m.status === 'upcoming' && html`<p class="note">لا يوجد سعر منشور لهذه المباراة، فحسبه الموقع من سجل الطرفين. ليس سعر شركة مراهنات.</p>`}
+    ${m.markets.double_chance && m.status === 'upcoming' && html`<p class="note">الفرصة المزدوجة وبعض الأسواق الإضافية محسوبة من أسعار نتيجة المباراة.</p>`}
     ${m.status === 'live' && html`<p class="note">بدأت المباراة، فأُغلق التوقع عليها. الأسعار المعروضة للاطلاع فقط.</p>`}
     ${!keys.length && filter === 'all' && html`<p class="empty box">${m.status === 'upcoming' ? 'لم تُعلن أسعار هذه المباراة بعد.' : 'لا توجد أسعار لهذه المباراة.'}</p>`}
     ${keys.filter((key) => filter === 'all' || filter === key).map((key) => market(m, key))}

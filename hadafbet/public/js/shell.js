@@ -1,5 +1,5 @@
 /** Everything the pages share: header, menus, slip, live updates and form handling. */
-import { $, $$, DEMO, REMOTE, api, groupBy, html, mount, openStream, points, showFlash, toast, visit } from './util.js';
+import { $, $$, DEMO, DZD, REMOTE, api, groupBy, html, money, mount, openStream, showFlash, toast, visit } from './util.js';
 import { SITE_DEFAULTS, SPORTS, SPORT_ORDER, byStatus, leagueName, leagueRank, state } from './state.js';
 import { closeSlip, initSlip, refreshSlip, renderSlip, slipActions, toggle } from './slip.js';
 import { applyMatches } from './matches.js';
@@ -27,7 +27,7 @@ export function renderChrome() {
   const { user } = state;
   mount($('#header'), html`<div class="bar">
       <div class="account">${user
-        ? html`<a class="balance" href="index.html" title="إيداع"><i aria-hidden="true">+</i><span id="balance">${points(user.balance)}</span><small>نقطة</small></a>`
+        ? html`<a class="balance" href="index.html" title="إيداع"><i aria-hidden="true">+</i><span id="balance">${money(user.balance)}</span><small>${DZD}</small></a>`
         : html`<a class="btn primary" href="register.html">إنشاء حساب</a>`}</div>
       <a class="logo" href="index.html"><img src="favicon.svg" alt="" width="30" height="30"><span>هدف<b>بت</b></span></a>
       <div class="tools">${!user && html`<a class="btn" href="login.html">دخول</a>`}${tool('upcoming.html#search', 'بحث', 'search')}
@@ -36,8 +36,8 @@ export function renderChrome() {
         ${tool('favorites.html', 'المفضلة', 'star', 'wide-only')}${user && tool('bets.html', 'توقعاتي', 'clock', 'wide-only')}${tool('menu.html', 'القائمة', 'menu', 'wide-only')}</div>
       <nav class="tabs" aria-label="الرئيسي">${NAV.map(link)}</nav></div>`);
   mount($('#notice'), html`${state.site.announcement && html`<p class="announce"><bdi>${state.site.announcement}</bdi></p>`}<p>${DEMO
-    ? 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والنقاط بلا قيمة مالية. حسابك محفوظ في هذا المتصفح فقط.'
-    : 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والنقاط افتراضية بلا قيمة مالية.'}
+    ? 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والأرصدة بالدينار الجزائري. حسابك محفوظ في هذا المتصفح فقط.'
+    : 'المباريات حقيقية وبعض الأسعار يحسبها الموقع، والأرصدة بالدينار الجزائري.'}
     ${state.mail && user && !user.verified && PAGE !== 'account' && html`<a href="account.html">أكّد بريدك</a>`}</p>`);
   mount($('#tabbar'), html`${[['index', 'الرئيسية', 'fire'], ['favorites', 'المفضلة', 'star']].map(link)}
     <button data-action="slip-open"><i>${icon('ticket')}</i><span>القسيمة</span><span class="slip-count"></span></button>
@@ -79,10 +79,11 @@ export async function reload() {
   }
 }
 
-export function setBalance(balance) {
+export function setBalance(balance, bonusBalance) {
   if (!state.user) return;
   state.user.balance = balance;
-  $('#balance').textContent = points(balance);
+  if (bonusBalance !== undefined) state.user.bonusBalance = bonusBalance;
+  $('#balance').textContent = money(balance);
 }
 
 /* ---------- live updates ---------- */
@@ -142,7 +143,7 @@ async function connect(resumed = false) {
   });
   stream.addEventListener('settled', async (event) => {
     const { status, payout, betId } = JSON.parse(event.data);
-    toast({ won: `ربح توقعك رقم ${betId}: ${points(payout)} نقطة`, lost: `خسر توقعك رقم ${betId}`, void: `أُلغي توقعك رقم ${betId} وعادت نقاطك` }[status], status === 'won' ? 'good' : '');
+    toast({ won: `ربح توقعك رقم ${betId}: ${money(payout)} ${DZD}`, lost: `خسر توقعك رقم ${betId}`, void: `أُلغي توقعك رقم ${betId} وعاد مبلغك` }[status], status === 'won' ? 'good' : '');
     const answer = await api('me').catch(() => null);
     if (answer) setBalance(answer.user.balance);
     if (page.settles) reload();
@@ -249,7 +250,7 @@ export async function start(options = {}) {
   renderChrome();
   renderSidebar();
   initSlip({
-    onPlaced: (user) => { setBalance(user.balance); if (page.settles) reload(); },
+    onPlaced: (user) => { setBalance(user.balance, user.bonusBalance); if (page.settles) reload(); },
     onLoginNeeded: () => visit(loginPage),
   });
   if (page.render) await reload();

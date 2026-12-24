@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { deriveMarkets } from './shared/markets.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -53,7 +54,7 @@ export function createMatchStore(db, { onChange = () => {}, onFinished = async (
       const row = {
         id: m.id, provider, sport: m.sport, league: m.league, home: m.home, away: m.away, homeLogo: m.homeLogo ?? null, awayLogo: m.awayLogo ?? null,
         startsAt: m.startsAt, status: m.status, homeScore: m.homeScore ?? null, awayScore: m.awayScore ?? null, minute: m.minute ?? null,
-        detail: m.detail ?? null, markets: m.markets, oddsAt: m.oddsAt ?? now, finishedAt: over(m) ? (m.finishedAt ?? now) : null, meta: m.meta ?? null, seenAt: now,
+        detail: m.detail ?? null, markets: over(m) ? (m.markets ?? {}) : deriveMarkets(m.markets, m.sport), oddsAt: m.oddsAt ?? now, finishedAt: over(m) ? (m.finishedAt ?? now) : null, meta: m.meta ?? null, seenAt: now,
       };
       const visible = JSON.stringify(serialize(row));
       next.push({ row, changed: !before || before.shown !== visible });

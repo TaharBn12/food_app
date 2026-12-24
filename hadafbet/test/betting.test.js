@@ -4,6 +4,7 @@ import { setup } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { randomInt } from 'node:crypto';
 import { gradeSelection } from '../src/shared/bets.js';
+import { deriveMarkets } from '../src/shared/markets.js';
 import { games } from '../src/shared/games.js';
 
 test('grades every market', () => {
@@ -16,6 +17,48 @@ test('grades every market', () => {
   assert.equal(g('spread', 'home', 2, 1, -1), 'void');
   assert.equal(g('totals', 'over', 2, 1, 2.5), 'won');
   assert.equal(g('totals', 'under', 2, 1, 3), 'void');
+  assert.equal(g('double_chance', '1X', 1, 1), 'won');
+  assert.equal(g('double_chance', '12', 1, 1), 'lost');
+  assert.equal(g('double_chance', 'X2', 0, 1), 'won');
+  assert.equal(g('draw_no_bet', 'home', 1, 1), 'void');
+  assert.equal(g('draw_no_bet', 'home', 2, 0), 'won');
+  assert.equal(g('btts', 'yes', 2, 1), 'won');
+  assert.equal(g('btts', 'no', 2, 1), 'lost');
+});
+
+test('football result prices derive double chance, draw no bet, totals and both teams to score', () => {
+  const markets = { h2h: { home: 2, draw: 3.2, away: 3.8 } };
+  const d = deriveMarkets(markets, 'football');
+  assert.ok(d.double_chance['1X'] > 1 && d.double_chance['1X'] < 2);
+  assert.ok(d.double_chance['12'] > 1 && d.double_chance.X2 > 1);
+  assert.ok(d.draw_no_bet.home > 1 && d.draw_no_bet.away > 1);
+  assert.equal(d.totals.line, 2.5);
+  assert.ok(d.totals.over > 1 && d.totals.under > 1);
+  assert.ok(d.btts.yes > 1 && d.btts.no > 1);
+  const given = { h2h: { home: 2, draw: 3.2, away: 3.8 }, totals: { line: 3.5, over: 2.1, under: 1.7 } };
+  assert.equal(deriveMarkets(given, 'football').totals.line, 3.5);
+  assert.deepEqual(deriveMarkets({ h2h: { home: 1.5, away: 2.5 } }, 'basketball'), { h2h: { home: 1.5, away: 2.5 } });
+});
+
+test('the bonus account pays only for a 3-match slip at 1.40+, on result or double chance', async () => {
+  const t = await setup();
+  const user = await t.addUser();
+  await t.app.wallet.move(user.id, 100_000, 'deposit_bonus', 'test-bonus', 'bonus');
+  await t.put(t.match('m1'), t.match('m2'), t.match('m3'), t.match('m4', { markets: { h2h: { home: 1.3, draw: 5, away: 8 } } }));
+  const good = [t.pick('m1', 'home', 2), t.pick('m2', 'home', 2), t.pick('m3', 'home', 2)];
+  await assert.rejects(() => t.bet(user, 100, good.slice(0, 2), { useBonus: true }), /3 مباريات/);
+  await assert.rejects(() => t.bet(user, 100, [t.pick('m1', 'home', 2), t.pick('m2', 'home', 2), t.pick('m4', 'home', 1.3)], { useBonus: true }), /سعر 1.4/);
+  await assert.rejects(() => t.bet(user, 100, [t.pick('m1', 'home', 2), t.pick('m2', 'home', 2), t.pick('m3', 'over', 1.9, 'totals', 2.5)], { useBonus: true }), /نتيجة المباراة/);
+  await assert.rejects(() => t.bet(user, 100, good, { mode: 'single', useBonus: true }), /3 مباريات/);
+  await t.bet(user, 100, good, { useBonus: true });
+  assert.equal(await t.balance(user), 10_000);
+  assert.equal((await t.app.auth.userById(user.id)).bonusBalance, 90_000);
+  await t.finish('m1', 1, 0);
+  await t.finish('m2', 1, 0);
+  await t.finish('m3', 1, 0);
+  await t.app.betting.sweep();
+  assert.equal(await t.balance(user), 10_800); // 100 x 2 x 2 x 2 = 800 DZD profit
+  assert.equal((await t.app.auth.userById(user.id)).bonusBalance, 90_000);
 });
 
 test('a winning single pays stake x odds, exactly once', async () => {

@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { config, rules } from './config.js';
+import { bonusRules, config, rules, withdrawalRules } from './config.js';
 import { AppError } from './errors.js';
 import { createWallet } from './wallet.js';
 import { createReferrals } from './referrals.js';
@@ -16,6 +16,7 @@ import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
 import { createDeposits } from './deposits.js';
+import { createWithdrawals } from './withdrawals.js';
 import { createReceipts } from './receipts.js';
 import { createDetails } from './shared/details.js';
 import { createCatalog } from './shared/catalog.js';
@@ -57,6 +58,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
   const account = createAccount(db, referrals, mail);
   const admin = createAdmin(db, referrals, mail);
   const deposits = createDeposits(db, wallet, receipts);
+  const withdrawals = createWithdrawals(db, wallet);
   const site = createSite(db, wallet);
   const broadcast = (event, data) => { for (const c of clients) send(c, event, data); };
   let betting;
@@ -152,7 +154,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       provider: { name: app.provider?.name },
       mail: mail.enabled,
       site: site.get(),
-      rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus },
+      rules: { minStake: rules.minStake, maxStake: rules.maxStake, maxPayout: rules.maxPayout, welcomeBonus: rules.welcomeBonus, bonus: bonusRules, withdrawal: withdrawalRules },
     })],
     ['GET', /^\/api\/health$/, false, async () => {
       await db.get('SELECT 1 AS ok');
@@ -255,12 +257,21 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     ['GET', /^\/api\/admin\/deposits$/, 'admin', async ({ query }) => ({ deposits: await deposits.all({
       status: query.get('status') ?? '', q: query.get('q') ?? '', oldest: query.get('sort') === 'oldest',
     }) })],
+    ['GET', /^\/api\/admin\/withdrawals$/, 'admin', async ({ query }) => ({ withdrawals: await withdrawals.all({
+      status: query.get('status') ?? '', q: query.get('q') ?? '', oldest: query.get('sort') === 'oldest',
+    }) })],
+    ['POST', /^\/api\/admin\/withdrawals\/(\d{1,15})$/, 'admin', async ({ param, body, user }) => {
+      if (typeof body.approve !== 'boolean') throw new AppError('طلب غير صالح');
+      const result = await withdrawals.review(Number(param), body.approve, body.note, user.username);
+      notifyUser(result.userId);
+      return { amount: result.amount };
+    }],
     ['GET', /^\/api\/admin\/deposits\/(\d{1,15})\/receipt$/, 'admin', async ({ param }) => ({ receipt: await deposits.receipt(Number(param)) })],
     ['POST', /^\/api\/admin\/deposits\/(\d{1,15})$/, 'admin', async ({ param, body, user }) => {
       if (typeof body.approve !== 'boolean') throw new AppError('طلب غير صالح');
       const result = await deposits.review(Number(param), body.approve, body.note, user.username);
       notifyUser(result.userId);
-      return { points: result.points };
+      return { points: result.points, bonus: result.bonus };
     }],
     ['GET', /^\/api\/messages$/, false, async ({ user }) => ({
       messages: await site.messages(), notices: user ? await site.notices(user.id) : [],
@@ -306,9 +317,13 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       if (!site.get().bettingOpen) throw new AppError('التوقعات متوقفة مؤقتًا من الإدارة', 409);
       return { ...(await betting.place(user.id, body)), user: await auth.userById(user.id) };
     }],
-    ['GET', /^\/api\/wallet$/, true, async ({ user }) => ({ transactions: await wallet.history(user.id) })],
-    ['POST', /^\/api\/wallet\/refill$/, true, async ({ user }) => ({ balance: await wallet.refill(user.id) })],
+    ['GET', /^\/api\/wallet$/, true, async ({ user }) => ({ transactions: await wallet.history(user.id), withdrawals: await withdrawals.mine(user.id) })],
     ['GET', /^\/api\/deposits$/, true, async ({ user }) => ({ deposits: await deposits.mine(user.id) })],
+    ['GET', /^\/api\/withdrawals$/, true, async ({ user }) => ({ withdrawals: await withdrawals.mine(user.id) })],
+    ['POST', /^\/api\/withdrawals$/, true, async ({ user, body }) => {
+      limit(`withdraw|${user.id}`, 10, 3_600_000);
+      return withdrawals.create(user.id, body);
+    }],
     ['POST', /^\/api\/deposits$/, true, async ({ user, body }) => {
       limit(`deposit|${user.id}`, 10, 3_600_000);
       return deposits.create(user.id, body);
@@ -420,5 +435,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, mail, betting, games, crash });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash });
 }

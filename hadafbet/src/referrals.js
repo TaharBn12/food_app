@@ -104,7 +104,7 @@ export function createReferrals(db, wallet, mail) {
       const { total } = await db.get(
         `WITH taken AS (UPDATE commissions SET claimed_at = $1 WHERE user_id = $2 AND claimed_at IS NULL RETURNING amount)
          SELECT COALESCE(SUM(amount), 0) AS total FROM taken`, Date.now(), userId);
-      if (total < R.minClaim) throw new AppError(`الحد الأدنى للتحويل ${R.minClaim / 100} نقطة`); // rolls the claim back
+      if (total < R.minClaim) throw new AppError(`الحد الأدنى للتحويل ${R.minClaim / 100} د.ج`); // rolls the claim back
       return { amount: total, balance: await wallet.move(userId, total, 'referral_claim') };
     });
   }
