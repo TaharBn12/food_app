@@ -8,6 +8,7 @@ import { AppError } from './errors.js';
 import { combinedOdds, gradeSelection, parseStake, settlement } from './shared/bets.js';
 import { createCrash } from './shared/crash.js';
 import { createDetails } from './shared/details.js';
+import { createCatalog } from './shared/catalog.js';
 import { createEspn } from './shared/espn.js';
 import { games } from './shared/games.js';
 import { referralRules, rules } from './shared/rules.js';
@@ -286,7 +287,11 @@ function lead() {
   return new Promise(() => {}); // hold the lock until the page closes
 }
 channel?.addEventListener('message', ({ data: { type, data } }) => {
-  if (leading) return;
+  if (leading) {
+    // Matches another tab read on demand are kept too.
+    if (type === 'matches') for (const m of data) if (!rows.has(m.id)) rows.set(m.id, { ...m, seenAt: Date.now() });
+    return;
+  }
   if (type === 'matches') {
     for (const m of data) rows.set(m.id, { ...m, seenAt: Date.now() });
     firstData();
@@ -310,6 +315,7 @@ export const stream = { addEventListener: (type, fn) => listeners.set(type, fn),
 const historyOf = (id) => ((leading ? history : read(FEED)?.history)?.[id] ?? []).map(([at, home, draw, away]) => ({ at, home, draw, away }));
 
 const details = createDetails();
+const catalog = createCatalog({ store: feed });
 
 async function handle(path, body) {
   const [head, tail] = path.split('/');
@@ -324,8 +330,16 @@ async function handle(path, body) {
     return { ok: true };
   });
   if (path === 'me') return { user: publicUser(need(load())) };
+  if (path === 'leagues') return { leagues: await catalog.leagues() };
+  if (head === 'leagues') {
+    const { league, ids } = await catalog.matches(tail);
+    return { league, matches: ids.filter((id) => rows.has(id)).map((id) => serialize(rows.get(id))) };
+  }
   if (head === 'matches') {
     if (!rows.has(tail)) throw new AppError('المباراة غير موجودة', 404);
+    // A match far ahead is only priced when asked for.
+    const row = rows.get(tail);
+    if (row.meta?.slug && row.status === 'upcoming' && !isOpen(row)) await catalog.matches(row.meta.slug).catch(() => {});
     if (path.endsWith('/details')) return details(rows.get(tail));
     return { match: serialize(rows.get(tail)), history: historyOf(tail) };
   }

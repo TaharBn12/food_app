@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
+import { createCatalog } from '../src/shared/catalog.js';
 import { createEspn, decimal, espnDay, parseBoard, parseEvent } from '../src/shared/espn.js';
 import { createOddsApi, mergeFeed, normalizeOdds } from '../src/providers/the-odds-api.js';
 
@@ -182,4 +183,21 @@ test('ESPN: big competitions show beyond the next days, under the same ids', asy
   await feed.poll();
   assert.ok(asked.some((u) => u.includes('soccer/eng.1/')));
   assert.deepEqual([...new Set(saved.map((m) => `${m.id} ${m.league} ${m.meta.path}`))], ['espn-50 Spanish LALIGA soccer/all']);
+});
+
+test('ESPN: every listed competition, and its coming matches on demand', async () => {
+  const later = new Date(Date.now() + 90 * 86_400_000).toISOString();
+  const club = (homeAway) => ({ homeAway, score: '0', team: { id: homeAway, displayName: homeAway } });
+  const game = (id, state) => ({ id, date: later, competitions: [{ date: later, status: { type: { state, completed: state === 'post' } }, competitors: [club('home'), club('away')] }] });
+  const saved = [];
+  const catalog = createCatalog({
+    store: { upsert: (_, list) => saved.push(...list) },
+    fetchImpl: async (url) => Response.json(url.includes('dropdown') ? { leagues: [{ slug: 'ger.2', name: 'German 2. Bundesliga' }, { slug: 'ger.3', name: 'Empty' }] }
+      : url.includes('ger.2') ? { leagues: [{ name: 'German 2. Bundesliga' }], events: [game('7', 'pre'), game('8', 'post')] } : { events: [] }),
+  });
+  assert.equal((await catalog.leagues()).length, 2);
+  assert.deepEqual((await catalog.matches('ger.2')).ids, ['espn-7']);
+  assert.deepEqual([saved[0].league, saved[0].meta.slug], ['German 2. Bundesliga', 'ger.2']);
+  assert.deepEqual((await catalog.matches('ger.3')).ids, []);
+  await assert.rejects(catalog.matches('../x'), /البطولة غير موجودة/);
 });
