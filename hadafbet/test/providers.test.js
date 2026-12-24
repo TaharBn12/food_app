@@ -195,9 +195,30 @@ test('ESPN: every listed competition, and its coming matches on demand', async (
     fetchImpl: async (url) => Response.json(url.includes('dropdown') ? { leagues: [{ slug: 'ger.2', name: 'German 2. Bundesliga' }, { slug: 'ger.3', name: 'Empty' }] }
       : url.includes('ger.2') ? { leagues: [{ name: 'German 2. Bundesliga' }], events: [game('7', 'pre'), game('8', 'post')] } : { events: [] }),
   });
-  assert.equal((await catalog.leagues()).length, 2);
-  assert.deepEqual((await catalog.matches('ger.2')).ids, ['espn-7']);
+  assert.equal((await catalog.leagues('football')).length, 2);
+  assert.deepEqual((await catalog.matches('football', 'ger.2')).ids, ['espn-7']);
   assert.deepEqual([saved[0].league, saved[0].meta.slug], ['German 2. Bundesliga', 'ger.2']);
-  assert.deepEqual((await catalog.matches('ger.3')).ids, []);
-  await assert.rejects(catalog.matches('../x'), /البطولة غير موجودة/);
+  assert.deepEqual((await catalog.matches('football', 'ger.3')).ids, []);
+  await assert.rejects(catalog.matches('football', '../x'), /البطولة غير موجودة/);
+});
+
+test('ESPN: other sports are read month by month, up to the next one with matches', async () => {
+  const later = new Date(Date.now() + 100 * 86_400_000).toISOString();
+  const player = (homeAway) => ({ homeAway, athlete: { displayName: homeAway } });
+  const asked = [];
+  const saved = [];
+  const catalog = createCatalog({
+    store: { upsert: (_, list) => saved.push(...list) },
+    fetchImpl: async (url) => {
+      if (url.includes('dropdown')) return Response.json({ leagues: [{ slug: 'atp', name: 'ATP' }] });
+      asked.push(url);
+      const events = asked.length === 4 ? [{ id: '1', name: 'Open', groupings: [{ competitions: [{ id: '9', date: later, status: { type: { state: 'pre' } }, competitors: [player('home'), player('away')] }] }] }] : [];
+      return Response.json({ leagues: [{ abbreviation: 'ATP' }], events });
+    },
+  });
+  assert.deepEqual((await catalog.matches('tennis', 'atp')).ids, ['espn-tennis-9']);
+  assert.equal(asked.length, 4);
+  assert.match(asked[0], /tennis\/atp\/scoreboard\?dates=\d{6}&/);
+  assert.deepEqual([saved[0].meta.path, saved[0].meta.slug], ['tennis/atp', 'atp']);
+  await assert.rejects(catalog.leagues('golf'), /الرياضة غير موجودة/);
 });

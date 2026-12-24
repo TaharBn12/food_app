@@ -157,10 +157,10 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return { known: await referrals.trackClick(body.code, ip) };
     }],
     ['GET', /^\/api\/me$/, true, ({ user }) => ({ user })],
-    ['GET', /^\/api\/leagues$/, false, async () => ({ leagues: await needCatalog().leagues() })],
-    ['GET', /^\/api\/leagues\/([\w.-]+)$/, false, async ({ param, ip }) => {
+    ['GET', /^\/api\/leagues\/([a-z_]+)$/, false, async ({ param }) => ({ leagues: await needCatalog().leagues(param) })],
+    ['GET', /^\/api\/leagues\/([a-z_]+\/[\w.-]+)$/, false, async ({ param, ip }) => {
       limit(`leagues|${ip}`, 60, 60_000);
-      const { league, ids } = await needCatalog().matches(param);
+      const { league, ids } = await needCatalog().matches(...param.split('/'));
       return { league, matches: ids.map((id) => matches.find(id)).filter(Boolean).map(matches.serialize) };
     }],
     ['GET', /^\/api\/matches\/([\w-]+)$/, false, async ({ param, ip }) => {
@@ -168,7 +168,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       // A match far ahead is only priced when asked for.
       if (found?.meta?.slug && found.status === 'upcoming' && !matches.isOpen(found) && config.provider === 'espn') {
         limit(`leagues|${ip}`, 60, 60_000);
-        await needCatalog().matches(found.meta.slug).catch(() => {});
+        await needCatalog().matches(found.sport, found.meta.slug).catch(() => {});
       }
       const match = matches.find(param);
       if (!match) throw new AppError('المباراة غير موجودة', 404);

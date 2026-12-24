@@ -330,16 +330,17 @@ async function handle(path, body) {
     return { ok: true };
   });
   if (path === 'me') return { user: publicUser(need(load())) };
-  if (path === 'leagues') return { leagues: await catalog.leagues() };
   if (head === 'leagues') {
-    const { league, ids } = await catalog.matches(tail);
+    const [, sport, slug] = path.split('/');
+    if (!slug) return { leagues: await catalog.leagues(sport) };
+    const { league, ids } = await catalog.matches(sport, slug);
     return { league, matches: ids.filter((id) => rows.has(id)).map((id) => serialize(rows.get(id))) };
   }
   if (head === 'matches') {
     if (!rows.has(tail)) throw new AppError('المباراة غير موجودة', 404);
     // A match far ahead is only priced when asked for.
     const row = rows.get(tail);
-    if (row.meta?.slug && row.status === 'upcoming' && !isOpen(row)) await catalog.matches(row.meta.slug).catch(() => {});
+    if (row.meta?.slug && row.status === 'upcoming' && !isOpen(row)) await catalog.matches(row.sport, row.meta.slug).catch(() => {});
     if (path.endsWith('/details')) return details(rows.get(tail));
     return { match: serialize(rows.get(tail)), history: historyOf(tail) };
   }
