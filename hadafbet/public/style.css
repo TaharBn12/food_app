@@ -358,6 +358,19 @@ th, td { text-align: start; padding: 9px 12px; border-bottom: 1px solid var(--li
 th:first-child, td:first-child { padding-inline-start: 0; }
 th { font-size: 13px; color: var(--muted); font-weight: 600; }
 tbody tr:last-child td { border-bottom: 0; }
+/* admin deposits: one card per request, so the row fits medium screens without sideways scroll */
+.deposits-table { display: block; }
+.deposits-table thead { display: none; }
+.deposits-table tbody { display: grid; gap: 10px; }
+.deposits-table tr.deposit-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+.deposits-table td { display: grid; gap: 2px; padding: 0; border: 0; min-width: 0; white-space: normal; justify-items: start; }
+.deposits-table td[data-label]::before { content: attr(data-label); font-size: 12px; color: var(--muted); }
+.deposits-table td:first-child { grid-column: 1 / -1; font-size: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.deposits-table td.deposit-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
+.deposits-table td.deposit-actions .btn + .btn { margin-inline-start: 0; }
+.deposits-table tr.receipt-row { display: block; }
+.deposits-table tr.receipt-row td { display: block; padding: 0; }
+.deposits-table .receipt { max-width: min(100%, 320px); max-height: 300px; }
 .plus { color: var(--good); }
 .invite { background: var(--dark); color: #fff; border-radius: var(--radius); padding: 20px; margin-bottom: 14px; display: grid; gap: 14px; }
 .invite p { color: #d9e2ec; max-width: 68ch; }

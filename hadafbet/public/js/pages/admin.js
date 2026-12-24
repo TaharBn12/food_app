@@ -50,16 +50,16 @@ const depositsBox = ({ deposits }) => html`<section class="panel"><h2>طلبات
   <form class="inline-form" data-kind="deposit" role="search"><div class="field"><label for="f-dq">ابحث باللاعب أو المعرّف أو RIP أو الطريقة</label><input id="f-dq" name="q" type="search" dir="auto" value="${depositQuery}"></div><button class="btn">بحث</button></form>
   ${deposits.length
   ? html`<p class="lead">اقبل الطلب بعد التأكد من الوصل ليُضاف الرصيد إلى حساب اللاعب، أو ارفضه مع ذكر السبب.</p>
-    <div class="table-wrap"><table><thead><tr><th>اللاعب</th><th>الطريقة</th><th>المبلغ</th><th>النقاط</th><th>رقم RIP</th><th>معرّف المعاملة</th><th>التاريخ</th><th>الحالة</th><th>المراجعة</th><th></th></tr></thead>
-    <tbody>${deposits.map((d) => html`<tr><td><bdi>${d.username}</bdi> <small class="muted">#${d.user_id}</small></td>
-      <td><bdi>${d.method}</bdi></td><td><bdi dir="ltr">${points(d.amount)} ${CURRENCIES[d.currency].label}</bdi></td>
-      <td>${points(d.status === 'pending' ? depositPoints(d.amount, d.currency) : d.points)}</td>
-      <td><bdi dir="ltr">${d.rip}</bdi></td><td><bdi dir="ltr">${d.txid}</bdi></td><td>${when(d.created_at)}</td>
-      <td><span class="badge ${BADGE[d.status]}">${STATUS[d.status]}</span></td>
-      <td>${d.reviewed_at ? html`${when(d.reviewed_at)}${d.reviewed_by && html`<br><small class="muted">بواسطة <bdi>${d.reviewed_by}</bdi></small>`}${d.review_note && html`<br><small class="muted">السبب: <span dir="auto">${d.review_note}</span></small>`}` : '–'}</td>
-      <td class="row-actions">${d.status === 'pending' && html`<button class="btn primary" data-action="deposit-review" data-id="${d.id}" data-approve="1">قبول</button><button class="btn" data-action="deposit-review" data-id="${d.id}">رفض</button>`}
+    <div class="table-wrap"><table class="deposits-table"><thead><tr><th>اللاعب</th><th>الطريقة</th><th>المبلغ</th><th>النقاط</th><th>رقم RIP</th><th>معرّف المعاملة</th><th>التاريخ</th><th>الحالة</th><th>المراجعة</th><th></th></tr></thead>
+    <tbody>${deposits.map((d) => html`<tr class="deposit-row"><td data-label="اللاعب"><bdi>${d.username}</bdi> <small class="muted">#${d.user_id}</small></td>
+      <td data-label="الطريقة"><bdi>${d.method}</bdi></td><td data-label="المبلغ"><bdi dir="ltr">${points(d.amount)} ${CURRENCIES[d.currency].label}</bdi></td>
+      <td data-label="النقاط">${points(d.status === 'pending' ? depositPoints(d.amount, d.currency) : d.points)}</td>
+      <td data-label="رقم RIP"><bdi dir="ltr">${d.rip}</bdi></td><td data-label="معرّف المعاملة"><bdi dir="ltr">${d.txid}</bdi></td><td data-label="التاريخ">${when(d.created_at)}</td>
+      <td data-label="الحالة"><span class="badge ${BADGE[d.status]}">${STATUS[d.status]}</span></td>
+      <td data-label="المراجعة">${d.reviewed_at ? html`${when(d.reviewed_at)}${d.reviewed_by && html`<br><small class="muted">بواسطة <bdi>${d.reviewed_by}</bdi></small>`}${d.review_note && html`<br><small class="muted">السبب: <span dir="auto">${d.review_note}</span></small>`}` : '–'}</td>
+      <td class="row-actions deposit-actions">${d.status === 'pending' && html`<button class="btn primary" data-action="deposit-review" data-id="${d.id}" data-approve="1">قبول</button><button class="btn" data-action="deposit-review" data-id="${d.id}">رفض</button>`}
         <button class="btn" data-action="deposit-receipt" data-id="${d.id}">${receipts.has(d.id) ? 'إخفاء الوصل' : 'عرض الوصل'}</button></td></tr>
-      ${receipts.has(d.id) && html`<tr><td colspan="10"><img class="receipt" src="${receipts.get(d.id)}" alt="صورة الوصل"></td></tr>`}`)}</tbody></table></div>`
+      ${receipts.has(d.id) && html`<tr class="receipt-row"><td colspan="10"><img class="receipt" src="${receipts.get(d.id)}" alt="صورة الوصل"></td></tr>`}`)}</tbody></table></div>`
   : html`<p class="empty">${depositStatus || depositQuery ? 'لا يوجد طلب بهذه الخصائص.' : 'لا توجد طلبات إيداع بعد.'}</p>`}</section>`;
 const waiting = (d) => d.tickets.filter((t) => !t.reply).length;
 
