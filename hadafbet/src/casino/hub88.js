@@ -39,12 +39,13 @@ export function createHub88({ baseUrl, operatorId, privateKey, publicKey } = {})
       if (!operatorId) throw new Error('Hub88 operator id is not configured');
       return request('/operator/generic/v2/game/list', { operator_id: Number(operatorId), ...filters });
     },
-    async launchGame({ user, gameCode, platform = 'GPL_DESKTOP', lobbyUrl, lang = 'en', gameCurrency, currency, country = 'DZ', token }) {
+    async launchGame({ user, gameCode, platform = 'GPL_DESKTOP', lobbyUrl, lang = 'en', gameCurrency, currency, country = 'DZ', token, demo = false }) {
       if (!operatorId) throw new Error('Hub88 operator id is not configured');
-      return request('/operator/generic/v2/game/url', {
-        user: String(user), game_code: gameCode, platform, lobby_url: lobbyUrl, lang,
-        operator_id: Number(operatorId), game_currency: gameCurrency || currency, currency, country, token,
-      });
+      // Demo mode: Hub88 needs currency "XXX"; user and token are left out.
+      const payload = demo
+        ? { game_code: gameCode, platform, lobby_url: lobbyUrl, lang, operator_id: Number(operatorId), game_currency: 'XXX', currency: 'XXX', country }
+        : { user: String(user), game_code: gameCode, platform, lobby_url: lobbyUrl, lang, operator_id: Number(operatorId), game_currency: gameCurrency || currency, currency, country, token };
+      return request('/operator/generic/v2/game/url', payload);
     },
   };
 }

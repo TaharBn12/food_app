@@ -8,8 +8,8 @@ import { DEMO, api } from '../util.js';
 const $ = (selector) => document.querySelector(selector);
 const dialog = $('#pay');
 const form = dialog.querySelector('form');
-const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-const money = (amount) => number.format(amount / 100);
+const fix = (value) => value.toFixed(2);
+const money = (amount) => fix(amount / 100);
 const STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
 const MAX_RECEIPT_FILE = 5 * 1024 * 1024;
 const IMAGE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif' };
@@ -46,7 +46,7 @@ function draw(list) {
     const status = document.createElement('b');
     status.className = `st ${r.status}`;
     status.textContent = r.status === 'approved'
-      ? `${STATUS.approved} +${number.format(r.points / 100)} د.ج${r.bonus ? ` (مكافأة +${number.format(r.bonus / 100)} د.ج)` : ''}`
+      ? `${STATUS.approved} +${fix(r.points / 100)} د.ج${r.bonus ? ` (مكافأة +${fix(r.bonus / 100)} د.ج)` : ''}`
       : STATUS[r.status] ?? r.status;
     meta.append(date, ' ', status);
     item.append(name, meta);
@@ -81,8 +81,8 @@ function updateCredit() {
   if (!Number.isFinite(unit) || unit <= 0 || !spec) { hint.textContent = ''; return; }
   const credit = depositCredit(Math.round(unit * 100), spec.currency) / 100;
   hint.textContent = spec.currency === 'USD'
-    ? `يُحوَّل المبلغ تلقائيًا: يُضاف ${number.format(credit)} د.ج (1$ = ${USD_TO_DZD} د.ج)`
-    : `سيُضاف ${number.format(credit)} د.ج إلى رصيدك`;
+    ? `يُحوَّل المبلغ تلقائيًا: يُضاف ${fix(credit)} د.ج (1$ = ${USD_TO_DZD} د.ج)`
+    : `سيُضاف ${fix(credit)} د.ج إلى رصيدك`;
   if (spec.currency === 'DZD' && credit > 0) hint.textContent += '، ومكافأة 100% على أول إيداع';
 }
 

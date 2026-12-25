@@ -1,0 +1,48 @@
+import Phaser from 'phaser';
+import { DynamicBitmapText, Sprite, useScene } from 'phaser-jsx';
+
+import config from '../config';
+import { startSpin } from '../helpers';
+import options from '../options';
+import type { Game } from '../scenes';
+
+interface Props {
+  baseSpinRef: (gameObject: Phaser.GameObjects.Sprite) => void;
+}
+
+export function BaseSpin(props: Props) {
+  const scene = useScene<Game>();
+  let baseSpin!: Phaser.GameObjects.Sprite;
+
+  function playTweens() {
+    if (options.checkClick || options.txtAutoSpin !== 'AUTO') return;
+    baseSpin.setScale(0.9);
+    void startSpin(scene);
+  }
+
+  return (
+    <>
+      <Sprite
+        x={config.width - 275}
+        y={config.height - 50}
+        texture="bgButtons"
+        frame="btn-spin.png"
+        onPointerDown={playTweens}
+        onPointerUp={() => baseSpin.setScale(1)}
+        ref={(gameObject) => {
+          props.baseSpinRef(gameObject);
+          baseSpin = gameObject;
+        }}
+      />
+
+      <DynamicBitmapText
+        x={config.width - 315}
+        y={config.height - 70}
+        font="txt_bitmap"
+        text={options.txtSpin}
+        fontSize={38}
+        ref={(gameObject) => gameObject.setDisplayCallback(scene.textCallback)}
+      />
+    </>
+  );
+}

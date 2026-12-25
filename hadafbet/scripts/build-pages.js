@@ -26,7 +26,7 @@ await cp(new URL('src/errors.js', root), new URL('js/errors.js', out));
 await cp(new URL('src/shared/', root), new URL('js/shared/', out), { recursive: true });
 
 const connect = api === 'demo' ? ' https://site.api.espn.com' : ` ${api}`;
-const csp = `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com; connect-src 'self'${connect}; object-src 'none'; form-action 'self'`;
+const csp = `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://a.espncdn.com; media-src 'self' blob:; connect-src 'self'${connect}; frame-src https:; object-src 'none'; form-action 'self'`;
 const pages = (await readdir(out)).filter((name) => name.endsWith('.html'));
 for (const name of pages) {
   let page = await readFile(new URL(name, out), 'utf8');

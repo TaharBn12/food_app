@@ -29,9 +29,10 @@ function leagues() {
 const views = {
   top: () => html`<div class="events tall">${leagues().map(([league, sport]) => html`<a class="event" href="sport.html?sport=${sport}&league=${encodeURIComponent(league)}">
       <span class="disc">${icon(sport)}</span><strong><bdi>${leagueName(league)}</bdi></strong><i aria-hidden="true"></i></a>`)}</div>
-    ${rows([LIVE, SOON, DAILY, ['games.html', 'games', 'ألعاب سريعة', 'العب برصيدك', 'games'], PROMO, CLUB, SUPPORT])}`,
+    ${rows([LIVE, SOON, DAILY, ['games.html', 'games', 'ألعاب سريعة', 'العب برصيدك', 'games'], ['casino.html', 'games', 'الكازينو', 'بلاك جاك وألعاب المزوّد', 'games'], PROMO, CLUB, SUPPORT])}`,
   sports: () => rows([LIVE, SOON, DAILY, RESULTS, FAVORITES]),
-  games: () => (shows('games') ? html`<section class="panel"><h2>كل الألعاب</h2>${gameCards()}</section>` : html`<p class="empty box">الألعاب متوقفة حاليًا.</p>`),
+  games: () => (shows('games') ? html`<section class="panel"><h2>كل الألعاب</h2>${gameCards()}</section>
+    <a class="strip" href="casino.html">${icon('games')}<span><strong>الكازينو</strong><small>بلاك جاك وألعاب المزوّد</small></span></a>` : html`<p class="empty box">الألعاب متوقفة حاليًا.</p>`),
   other: () => html`<a class="strip" href="settings.html">${icon('lock')}<span><strong>حسّن أمان حسابك</strong><small>كلمة المرور وسجل الدخول</small></span></a>
     ${rows([
       state.user && ['wallet.html', 'wallet', 'إدارة الحساب', 'رصيدك وسجل العمليات'],

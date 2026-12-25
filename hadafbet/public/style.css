@@ -840,3 +840,69 @@ textarea[aria-invalid] { border-color: var(--red); }
 .slots-stats b.pos { color: #4ade80; }
 .slots-stats b.neg { color: #f87171; }
 @media (max-width: 600px) { .slots-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- blackjack ---------- */
+.blackjack { position: relative; }
+#view:has(.blackjack) > h1 { color: #fff; }
+#view:has(.blackjack) > .back { color: #ffd25a; }
+.bj-table { background: linear-gradient(180deg, #153a2a, #0d2219); border: 1px solid #2f6b4f; box-shadow: 0 0 40px rgba(40,200,120,.12), inset 0 0 60px rgba(0,0,0,.35); }
+.bj-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.bj-head h2 { margin: 0; color: #ffd25a; text-shadow: 0 0 12px rgba(255,210,90,.4); }
+.bj-badge { background: rgba(255,255,255,.12); color: #e8ecff; padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+.bj-row { margin: 12px 0; }
+.bj-label { display: flex; justify-content: space-between; align-items: center; color: #b8c0e0; font-size: 13px; margin-bottom: 6px; }
+.bj-label b { background: rgba(255,255,255,.12); color: #e8ecff; padding: 2px 10px; border-radius: 999px; min-width: 34px; text-align: center; }
+#dealer-cards, #player-cards { display: flex; gap: 8px; flex-wrap: wrap; min-height: 92px; align-items: center; }
+.bj-hand { display: flex; gap: 8px; }
+.bj-card { width: 62px; height: 88px; border-radius: 10px; background: #fff; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 4px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,.35); animation: bj-deal .25s ease; }
+.bj-card b { font-size: 20px; line-height: 1; }
+.bj-card i { font-size: 20px; font-style: normal; line-height: 1; }
+.bj-card.red { color: #d81b3c; }
+.bj-card.back { background: repeating-linear-gradient(45deg, #1b3f8f, #1b3f8f 8px, #2a5bd7 8px, #2a5bd7 16px); border: 3px solid #fff; }
+.bj-empty { color: #9aa3c7; }
+@keyframes bj-deal { from { transform: translateY(-12px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+#bj-result { text-align: center; font-weight: 700; font-size: 18px; margin: 8px 0; min-height: 26px; }
+#bj-result.won { color: #4ade80; text-shadow: 0 0 12px rgba(74,222,128,.4); }
+#bj-result.lost { color: #f87171; }
+@media (max-width: 600px) { .bj-card { width: 50px; height: 72px; } }
+.bj-card-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 150px; }
+.game-card.bj-card-tile > span { display: block; }
+.bj-emoji { font-size: 44px; line-height: 1; }
+
+/* ---------- casino game player ---------- */
+body.player-page { background: #000; overflow: hidden; }
+.player { position: fixed; inset: 0; background: #05070d; }
+.player-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+.player-bar { position: absolute; inset: 0 0 auto 0; z-index: 4; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: linear-gradient(180deg, rgba(0,0,0,.6), rgba(0,0,0,0)); pointer-events: none; }
+.player-bar > * { pointer-events: auto; }
+.player-bar > :first-child { justify-self: start; }
+.player-tools { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.player-btn { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; text-decoration: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.player-btn:hover { background: rgba(0,0,0,.72); }
+.player-btn .icon { width: 22px; height: 22px; }
+.player-fav[aria-pressed=true] { color: #ffd25a; }
+.player-fav[aria-pressed=true] .icon { fill: currentColor; }
+.player-demo { width: auto; padding: 0 12px; border-radius: 12px; font: 700 12px/1 Plex, system-ui, sans-serif; letter-spacing: .5px; background: rgba(255,255,255,.18); border: 1.5px solid transparent; }
+.player-demo[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: #ffd25a; }
+.player-balance { display: inline-flex; align-items: center; gap: 6px; padding: 5px; padding-inline-end: 14px; border-radius: 20px; background: rgba(0,0,0,.55); color: #fff; text-decoration: none; font-weight: 700; white-space: nowrap; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.player-balance i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 19px; line-height: 1; }
+.player-balance small { color: #c9d0e0; font-weight: 400; }
+body.player-demo-mode .player-balance { opacity: .55; }
+.player-status { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: #05070d; color: #fff; text-align: center; padding: 24px; }
+.player-status[hidden] { display: none; }
+.player-loading { display: grid; justify-items: center; gap: 10px; }
+.player-loading h2, .player-message h2 { color: #ffd25a; font-size: 20px; }
+.player-loading .muted { color: #b8c0e0; }
+.player-spinner { width: 38px; height: 38px; border: 3px solid rgba(255,255,255,.2); border-top-color: var(--accent); border-radius: 50%; animation: player-spin .8s linear infinite; }
+@keyframes player-spin { to { transform: rotate(360deg); } }
+.player-progress { width: min(260px, 60vw); height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+.player-progress::before { content: ''; display: block; width: 35%; height: 100%; background: var(--accent); animation: player-load 1.2s ease-in-out infinite; }
+@keyframes player-load { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.player-message { max-width: 360px; display: grid; gap: 12px; justify-items: center; }
+.player-message p { color: #e8ecff; }
+.player-message .btn { min-width: 170px; }
+@media (max-width: 420px) {
+  .player-btn { width: 38px; height: 38px; }
+  .player-demo { padding: 0 9px; font-size: 11px; }
+  .player-tools { gap: 6px; }
+}

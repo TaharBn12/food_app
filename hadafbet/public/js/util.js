@@ -15,9 +15,8 @@ export const mount = (el, content) => { el.innerHTML = part(content); };
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-/** Server amounts are in hundredths of a dinar. */
-export const money = (amount) => number.format(amount / 100);
+/** Server amounts are in hundredths of a dinar. Always show two decimals, e.g. 1000.00 */
+export const money = (amount) => (amount / 100).toFixed(2);
 export const points = money; // old name, kept for pages that use numbers only
 export const DZD = 'د.ج';
 export const price = (value) => (value > 1 ? formatOdds(value) : '–');

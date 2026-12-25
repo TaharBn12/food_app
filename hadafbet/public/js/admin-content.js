@@ -15,7 +15,7 @@ const REPLY_PRESETS = [
   ['إضافة الرصيد', 'تمت إضافة المبلغ إلى رصيدك. نتمنى لك التوفيق.'],
   ['معرّف مستعمل', 'هذا المعرّف مستعمل من قبل. لكل عملية تحويل معرّف واحد يُستعمل مرة واحدة فقط.'],
 ];
-const GAME_NAMES = { rocket: 'كراش', dice: 'النرد', penalty: 'ضربة جزاء' };
+const GAME_NAMES = { rocket: 'كراش', dice: 'النرد', penalty: 'ضربة جزاء', blackjack: 'بلاك جاك', 'phaser-slots': 'سلوتس الفيديو' };
 
 export const panels = {
   content(d) {

@@ -53,5 +53,6 @@ const PATHS = {
   percent: html`<circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/><path d="M18 6 6 18"/>`,
   list: html`<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><path d="M8 9h8M8 12.500h8M8 16h5"/>`,
   stadium: html`<ellipse cx="12" cy="8" rx="9" ry="4"/><path d="M3 8v7c0 2.200 4 4 9 4s9-1.800 9-4V8M12 12v7"/>`,
+  fullscreen: html`<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>`,
 };
 export const icon = (name) => html`<svg class="icon i-${name}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] ?? PATHS.other}</svg>`;

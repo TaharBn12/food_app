@@ -1,0 +1,17 @@
+{
+  "name": "hadafbet-casino-slots",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "HadafBet video slot client (Phaser), based on remarkablegames/phaser-slot-machine-demo (MIT).",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "phaser": "3.90.0",
+    "phaser-jsx": "0.13.7"
+  },
+  "devDependencies": {
+    "vite": "8.4.5"
+  }
+}

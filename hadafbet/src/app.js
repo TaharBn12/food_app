@@ -13,6 +13,8 @@ import { createMatchStore } from './matches.js';
 import { createBetting } from './betting.js';
 import { createGames } from './games.js';
 import { createSlots } from './games/slots.js';
+import { createBlackjack } from './games/blackjack.js';
+import { createPhaserSlots } from './games/phaser-slots.js';
 import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
@@ -32,8 +34,9 @@ const SRC = fileURLToPath(new URL('./', import.meta.url));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.mp3': 'audio/mpeg', '.ttf': 'font/ttf', '.xml': 'application/xml',
 };
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com; object-src 'none'; base-uri 'self'; form-action 'self'";
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://a.espncdn.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'";
 const COOKIE = 'hb_session';
 
 function createLimiter() {
@@ -74,6 +77,8 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
   });
   const games = createGames(db, wallet, referrals);
   const slots = createSlots(db, wallet, auth);
+  const blackjack = createBlackjack(db, wallet, auth);
+  const phaserSlots = createPhaserSlots(db, wallet, auth, referrals);
   let lists = catalog;
   /** Competitions are listed and read on demand from ESPN only. */
   const needCatalog = () => {
@@ -364,6 +369,17 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return slots.spin(user.id, body);
     }],
     ['GET', /^\/api\/slots\/stats$/, true, ({ user }) => slots.profile(user.id)],
+    ['POST', /^\/api\/blackjack\/(deal|hit|stand|double)$/, true, ({ user, body, param }) => {
+      limit(`blackjack|${user.id}`, 120, 60_000);
+      if (site.get().disabledGames.includes('blackjack')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
+      return blackjack[param](user.id, body);
+    }],
+    ['GET', /^\/api\/blackjack\/state$/, true, ({ user }) => blackjack.state(user.id)],
+    ['POST', /^\/api\/casino-slots\/spin$/, true, ({ user, body }) => {
+      limit(`casino-slots|${user.id}`, 60, 60_000);
+      if (site.get().disabledGames.includes('phaser-slots')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
+      return phaserSlots.spin(user.id, body);
+    }],
     ['GET', /^\/api\/casino\/games$/, false, async ({ query }) => {
       if (!hub88.configured) return { games: [], configured: false };
       const games = await casino.listGames({ product_code: query.get('product') || undefined });
@@ -494,5 +510,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88, slots });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88, slots, blackjack, phaserSlots });
 }

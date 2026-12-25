@@ -4,7 +4,7 @@ const TABLES = [
   'users', 'settings', 'messages', 'notifications', 'tickets', 'promo_codes', 'promo_redemptions',
   'logins', 'email_tokens', 'sessions', 'transactions', 'matches', 'odds_history', 'bets',
   'bet_selections', 'game_rounds', 'crash_bets', 'deposits', 'withdrawals', 'referral_clicks', 'commissions',
-  'slot_player_stats',
+  'slot_player_stats', 'blackjack_hands',
 ];
 
 const SCHEMA = `
@@ -175,6 +175,12 @@ CREATE TABLE IF NOT EXISTS game_rounds (
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS game_rounds_user ON game_rounds(user_id, id);
+
+CREATE TABLE IF NOT EXISTS blackjack_hands (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  state JSONB NOT NULL,
+  updated_at BIGINT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS slot_player_stats (
   user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

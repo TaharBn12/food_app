@@ -107,8 +107,9 @@ export function createCasino(db, wallet, auth, adapter) {
     balance, bet, win, rollback,
     async listGames(filters) { return adapter.listGames(filters); },
     async launchGame(user, body) {
+      const demo = body.demo === true;
       const urlData = await adapter.launchGame({
-        user: `u-${user.id}`,
+        ...(demo ? {} : { user: `u-${user.id}`, token: body.token || `u-${user.id}` }),
         gameCode: body.gameCode,
         platform: body.platform || 'GPL_DESKTOP',
         lobbyUrl: body.lobbyUrl || (process.env.HUB88_LOBBY_URL || ''),
@@ -116,7 +117,7 @@ export function createCasino(db, wallet, auth, adapter) {
         currency: body.currency || CURRENCY,
         gameCurrency: body.gameCurrency || CURRENCY,
         country: body.country || 'DZ',
-        token: body.token || `u-${user.id}`,
+        demo,
       });
       return urlData;
     },
