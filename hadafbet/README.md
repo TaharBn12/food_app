@@ -28,7 +28,8 @@ npm test
 | `live.html` `upcoming.html` `results.html` | المباشر، القادمة، النتائج |
 | `sport.html` `match.html` | رياضة أو بطولة، وتفاصيل مباراة |
 | `games.html` `rocket.html` `dice.html` `penalty.html` | الألعاب |
-| `favorites.html` `menu.html` | المفضلة، القائمة |
+| `favorites.html` `favorites-leagues.html` `favorites-viewed.html` | المفضلة: المباريات، البطولات، شوهدت (لكل قسم صفحة) |
+| `menu.html` `menu-sports.html` `menu-games.html` `menu-other.html` | القائمة: الأبرز، الرياضة، الألعاب، أخرى (لكل قسم صفحة) |
 | `daily.html` `bet.html` | تراكمي اليوم، تفاصيل توقع |
 | `settings.html` `messages.html` | الإعدادات (المظهر الداكن، نوع الأسعار، سجل الدخول)، الرسائل |
 | `support.html` `promo.html` `info.html` | الدعم، أكواد الهدايا، المعلومات |
