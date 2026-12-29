@@ -87,6 +87,13 @@ const SAVE = {
   message: (el) => api('admin/messages', values(el)),
   reply: (el) => api(`admin/tickets/${el.dataset.id}`, values(el)),
   promo: (el) => api('admin/promos', values(el)),
+  'chicken-config': (el) => {
+    const v = values(el);
+    return api('admin/chicken-road/config', {
+      rtp: Number(v.rtp), lanes: Number(v.lanes), chanceMin: Number(v.chanceMin), chanceMax: Number(v.chanceMax),
+      difficulties: { easy: Number(v.easy), medium: Number(v.medium), hard: Number(v.hard), custom: Number(v.custom) },
+    });
+  },
 };
 
 export async function saveContent(el) {

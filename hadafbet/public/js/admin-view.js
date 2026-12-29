@@ -13,6 +13,7 @@ const TABS = [
   ['messages', 'admin-messages.html', 'الرسائل'],
   ['support', 'admin-support.html', 'الدعم'],
   ['promos', 'admin-promos.html', 'الهدايا'],
+  ['chicken', 'admin-chicken-road.html', 'تشيكن رود'],
 ];
 const STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
 const BADGE = { pending: 'pending', approved: 'won', rejected: 'lost' };
@@ -99,6 +100,39 @@ const count = (d, id) => (id === 'support' && waiting(d) > 0 ? ` (${waiting(d)})
   + (id === 'deposits' && d.counts.pendingDeposits > 0 ? ` (${d.counts.pendingDeposits})` : '')
   + (id === 'withdrawals' && d.counts.pendingWithdrawals > 0 ? ` (${d.counts.pendingWithdrawals})` : '');
 
+const chickenBox = (d) => {
+  const c = d.config || {};
+  const s = d.stats || {};
+  return html`<section class="panel">
+    <h2>إعدادات تشيكن رود</h2>
+    ${form('chicken-config', 'التكوين', [
+      input('rtp', 'العائد النظري RTP (0.8-0.999)', c.rtp ?? 0.98, html`type="number" step="0.001" min="0.8" max="0.999"`),
+      input('lanes', 'عدد الطرق', c.lanes ?? 15, html`type="number" min="5" max="30" step="1"`),
+      input('chanceMin', 'أقل نسبة اصطدام %', c.chanceMin ?? 5, html`type="number" min="1" max="49" step="1"`),
+      input('chanceMax', 'أعلى نسبة اصطدام %', c.chanceMax ?? 50, html`type="number" min="2" max="90" step="1"`),
+      html`<h3>نسبة الاصطدام لكل مستوى %</h3>`,
+      input('easy', 'سهل', c.difficulties?.easy ?? 12, html`type="number" min="1" max="90" step="1"`),
+      input('medium', 'متوسط', c.difficulties?.medium ?? 20, html`type="number" min="1" max="90" step="1"`),
+      input('hard', 'صعب', c.difficulties?.hard ?? 32, html`type="number" min="1" max="90" step="1"`),
+      input('custom', 'احترافي (افتراضي)', c.difficulties?.custom ?? 15, html`type="number" min="1" max="90" step="1"`),
+    ], 'حفظ التكوين')}
+  </section>
+  <section class="panel">
+    <h2>إحصائيات</h2>
+    <dl class="stats">${[
+      ['الجولات', s.rounds ?? 0],
+      ['مجموع الرهانات', html`${money(s.wagered ?? 0)} ${DZD}`],
+      ['مجموع الأرباح', html`${money(s.paid ?? 0)} ${DZD}`],
+      ['ربح المنزل', html`${money(s.house ?? 0)} ${DZD}`],
+      ['هامش المنزل', `${s.houseEdge ?? 0}%`],
+    ].map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl>
+    ${s.byDifficulty?.length ? html`<div class="table-wrap"><table><thead><tr><th>المستوى</th><th>الجولات</th><th>الرهانات</th><th>الأرباح</th><th>ربح المنزل</th></tr></thead>
+      <tbody>${s.byDifficulty.map((r) => html`<tr><td>${r.name ?? r.difficulty}</td><td>${r.rounds}</td><td>${money(r.wagered)} ${DZD}</td><td>${money(r.paid)} ${DZD}</td><td>${money(r.house)} ${DZD}</td></tr>`)}</tbody></table></div>` : html`<p class="empty">لا توجد جولات بعد.</p>`}
+  </section>
+  ${s.recent?.length ? html`<section class="panel"><h2>آخر الجولات</h2>
+    <div class="table-wrap"><table><thead><tr><th>#</th><th>اللاعب</th><th>المستوى</th><th>الرهان</th><th>الربح</th><th>النتيجة</th><th>التاريخ</th></tr></thead>
+      <tbody>${s.recent.map((r) => html`<tr><td>${r.id}</td><td><bdi>${r.username}</bdi></td><td>${(r.outcome && r.outcome.difficulty) || '–'}</td><td>${money(r.stake)} ${DZD}</td><td>${money(r.payout)} ${DZD}</td><td>${(r.outcome && r.outcome.result) || '–'}</td><td>${when(r.createdAt)}</td></tr>`)}</tbody></table></div></section>` : ''}`;
+};
 const views = {
   users: (d) => usersTab(d),
   deposits: (d) => depositsBox(d),
@@ -107,6 +141,7 @@ const views = {
   messages: (d) => panels.messages(d),
   support: (d) => panels.support(d),
   promos: (d) => panels.promos(d),
+  chicken: (d) => chickenBox(d),
 };
 
 function view(tab, d) {
@@ -122,8 +157,8 @@ export function showAdmin(which) {
     async load() {
       const depositParams = `status=${encodeURIComponent(depositStatus)}&q=${encodeURIComponent(depositQuery)}&sort=${depositOldest ? 'oldest' : 'newest'}`;
       const withdrawParams = `status=${encodeURIComponent(withdrawStatus)}&q=${encodeURIComponent(withdrawQuery)}&sort=${withdrawOldest ? 'oldest' : 'newest'}`;
-      const [overview, list, content, depositList, withdrawList] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content'), api(`admin/deposits?${depositParams}`), api(`admin/withdrawals?${withdrawParams}`)]);
-      return { ...overview, ...list, ...content, ...depositList, ...withdrawList };
+      const [overview, list, content, depositList, withdrawList, chicken] = await Promise.all([api('admin/overview'), api(`admin/users?q=${encodeURIComponent(search)}&page=${page}`), api('admin/content'), api(`admin/deposits?${depositParams}`), api(`admin/withdrawals?${withdrawParams}`), api('admin/chicken-road')]);
+      return { ...overview, ...list, ...content, ...depositList, ...withdrawList, ...chicken };
     },
     render: (d) => view(tab, d),
     async submit(form) {

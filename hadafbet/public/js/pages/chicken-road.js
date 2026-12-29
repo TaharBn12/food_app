@@ -1,7 +1,24 @@
 import { $, $$, DZD, api, html, money, mount, store, toast } from '../util.js';
 import { state } from '../state.js';
 import { setBalance, start } from '../shell.js';
-import { CHANCE_MAX, CHANCE_MIN, DIFFICULTIES, LANES, multipliersFor, payoutFor } from '../shared/chicken-road.js';
+import { CHANCE_MAX as DEFAULT_CHANCE_MAX, CHANCE_MIN as DEFAULT_CHANCE_MIN, DEFAULT_CHICKEN_ROAD_CONFIG, DIFFICULTIES as DEFAULT_DIFFICULTIES, LANES as DEFAULT_LANES, multipliersFor, payoutFor } from '../shared/chicken-road.js';
+
+const DIFFICULTY_NAMES = { easy: 'سهل', medium: 'متوسط', hard: 'صعب', custom: 'احترافي' };
+let config = { ...DEFAULT_CHICKEN_ROAD_CONFIG };
+let DIFFICULTIES = buildDifficulties(config);
+let CHANCE_MIN = config.chanceMin;
+let CHANCE_MAX = config.chanceMax;
+let LANES = config.lanes;
+function buildDifficulties(c) {
+  return Object.fromEntries(Object.entries(c.difficulties).map(([k, v]) => [k, { name: DIFFICULTY_NAMES[k], chance: v }]));
+}
+function applyConfig(c) {
+  config = c;
+  DIFFICULTIES = buildDifficulties(c);
+  CHANCE_MIN = c.chanceMin;
+  CHANCE_MAX = c.chanceMax;
+  LANES = c.lanes;
+}
 
 let difficulty = store.read('hb_cr_difficulty', 'easy');
 if (!Object.hasOwn(DIFFICULTIES, difficulty)) difficulty = 'easy';
@@ -61,7 +78,7 @@ const view = () => {
     <div class="slots-bg" aria-hidden="true"></div>
     <div class="cr-head">
       <div class="cr-logo" dir="ltr"><span class="cr-logo-hen">🐔</span>CHICKEN <b>ROAD</b></div>
-      <span class="cr-badge" dir="ltr">RTP 98%</span>
+      <span class="cr-badge" dir="ltr">RTP ${Math.round(config.rtp * 100)}%</span>
     </div>
     <section class="cr-stage">
       <div class="cr-road" id="cr-road" dir="ltr"></div>
@@ -98,7 +115,7 @@ const view = () => {
 
 /** The road strip: start at position 0, then one lane per step. */
 function roadHtml() {
-  const multipliers = round?.multipliers ?? multipliersFor(chanceOf());
+  const multipliers = round?.multipliers ?? multipliersFor(chanceOf(), config.lanes, config.rtp);
   const step = round?.step ?? 0;
   const hitAt = round && !round.active && round.result === 'lost' ? round.hitAt : null;
   const henLane = !hitAt && step >= 1 && (round?.active || round?.result === 'cashed') ? step : 0;
@@ -207,6 +224,10 @@ function startRound() {
 start({
   parent: 'games',
   load: async () => {
+    try {
+      const cfg = await api('chicken-road/config');
+      if (cfg?.config) applyConfig(cfg.config);
+    } catch { /* keep defaults */ }
     if (!state.user) return { round: null };
     try {
       const res = await api('chicken-road/state');

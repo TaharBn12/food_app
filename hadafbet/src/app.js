@@ -337,6 +337,8 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }],
     ['POST', /^\/api\/admin\/promos$/, 'admin', async ({ body }) => { await site.createPromo(body); return { ok: true }; }],
     ['POST', /^\/api\/admin\/promos\/([A-Z0-9]{4,16})$/, 'admin', async ({ param, body }) => { await site.setPromo(param, body.active === true); return { ok: true }; }],
+    ['GET', /^\/api\/admin\/chicken-road$/, 'admin', async () => ({ config: await chickenRoad.readConfig(), stats: await chickenRoad.stats() })],
+    ['POST', /^\/api\/admin\/chicken-road\/config$/, 'admin', async ({ body }) => ({ config: await chickenRoad.saveConfig(body ?? {}) })],
     ['GET', /^\/api\/bets$/, true, async ({ user }) => ({ bets: await betting.forUser(user.id) })],
     ['POST', /^\/api\/bets$/, true, async ({ user, body }) => {
       limit(`bet|${user.id}`, 40, 60_000);
@@ -383,6 +385,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return chickenRoad[param](user.id, body);
     }],
     ['GET', /^\/api\/chicken-road\/state$/, true, ({ user }) => chickenRoad.state(user.id)],
+    ['GET', /^\/api\/chicken-road\/config$/, false, async () => ({ config: await chickenRoad.readConfig() })],
     ['POST', /^\/api\/casino-slots\/spin$/, true, ({ user, body }) => {
       limit(`casino-slots|${user.id}`, 60, 60_000);
       if (site.get().disabledGames.includes('phaser-slots')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
