@@ -2,7 +2,7 @@
 import { DEPOSIT_METHODS } from './deposits.js';
 
 export const SECTIONS = ['daily', 'results', 'games', 'favorites', 'referrals', 'promo', 'support'];
-export const GAME_IDS = ['rocket', 'dice', 'penalty', 'blackjack', 'phaser-slots'];
+export const GAME_IDS = ['rocket', 'dice', 'penalty', 'blackjack', 'phaser-slots', 'chicken-road'];
 
 export const DEFAULT_SITE = {
   announcement: '',

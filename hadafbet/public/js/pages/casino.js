@@ -11,6 +11,7 @@ const BUILTIN = [
     href: `play.html?game=phaser-slots&name=${encodeURIComponent('سلوتس الفيديو')}`,
   },
   { id: 'blackjack', name: 'بلاك جاك', text: 'اقترب من 21 دون تجاوزها', emoji: '🃏', href: 'blackjack.html' },
+  { id: 'chicken-road', name: 'تشيكن رود', text: 'اعبر الطريق واجمع الأرباح', emoji: '🐔', href: 'chicken-road.html' },
 ];
 
 start({

@@ -15,6 +15,7 @@ import { createGames } from './games.js';
 import { createSlots } from './games/slots.js';
 import { createBlackjack } from './games/blackjack.js';
 import { createPhaserSlots } from './games/phaser-slots.js';
+import { createChickenRoad } from './games/chicken-road.js';
 import { createMailer } from './mail.js';
 import { createAccount } from './account.js';
 import { createAdmin } from './admin.js';
@@ -79,6 +80,7 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
   const slots = createSlots(db, wallet, auth);
   const blackjack = createBlackjack(db, wallet, auth);
   const phaserSlots = createPhaserSlots(db, wallet, auth, referrals);
+  const chickenRoad = createChickenRoad(db, wallet, auth, referrals);
   let lists = catalog;
   /** Competitions are listed and read on demand from ESPN only. */
   const needCatalog = () => {
@@ -375,6 +377,12 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
       return blackjack[param](user.id, body);
     }],
     ['GET', /^\/api\/blackjack\/state$/, true, ({ user }) => blackjack.state(user.id)],
+    ['POST', /^\/api\/chicken-road\/(start|step|cashout)$/, true, ({ user, body, param }) => {
+      limit(`chicken-road|${user.id}`, 120, 60_000);
+      if (site.get().disabledGames.includes('chicken-road')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
+      return chickenRoad[param](user.id, body);
+    }],
+    ['GET', /^\/api\/chicken-road\/state$/, true, ({ user }) => chickenRoad.state(user.id)],
     ['POST', /^\/api\/casino-slots\/spin$/, true, ({ user, body }) => {
       limit(`casino-slots|${user.id}`, 60, 60_000);
       if (site.get().disabledGames.includes('phaser-slots')) throw new AppError('هذه اللعبة متوقفة مؤقتًا', 409);
@@ -510,5 +518,5 @@ export function createApp(db, { mail = createMailer(config.mail), details = crea
     }
   });
   app.closeStreams = () => { for (const c of clients) c.res.end(); };
-  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88, slots, blackjack, phaserSlots });
+  return Object.assign(app, { site, wallet, referrals, auth, account, admin, deposits, withdrawals, mail, betting, games, crash, casino, hub88, slots, blackjack, phaserSlots, chickenRoad });
 }
