@@ -34,7 +34,7 @@ function updateBalance() {
 function renderBar() {
   if (!bar) return;
   mount(bar, html`<a class="player-btn" href="casino.html" aria-label="رجوع إلى الكازينو" title="رجوع">${icon('back')}</a>
-    <a class="player-balance" href="index.html" title="إيداع"><i aria-hidden="true">+</i><span id="p-balance">${user ? money(shownBalance()) : '—'}</span><small>${DZD}</small></a>
+    <a class="player-balance" href="deposit.html" title="إيداع"><i aria-hidden="true">+</i><span id="p-balance">${user ? money(shownBalance()) : '—'}</span><small>${DZD}</small></a>
     <div class="player-tools">
       <button class="player-btn player-demo" id="demo-btn" type="button" aria-pressed="${demo}" title="الوضع التجريبي">DEMO</button>
       <button class="player-btn player-fav" id="fav-btn" type="button" aria-pressed="${isFav()}" aria-label="المفضلة: ${gameName}" title="المفضلة">${icon('star')}</button>

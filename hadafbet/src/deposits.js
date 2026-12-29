@@ -105,7 +105,7 @@ export function createDeposits(db, wallet, receipts) {
         : `رُفض طلب الإيداع رقم ${id}. السبب: ${reason}`;
       await db.run(
         'INSERT INTO notifications (user_id, title, body, link, created_at) VALUES ($1,$2,$3,$4,$5)',
-        row.user_id, `طلب الإيداع رقم ${id}`, body, 'index.html', Date.now());
+        row.user_id, `طلب الإيداع رقم ${id}`, body, 'deposit.html', Date.now());
       return { points: credit, bonus, userId: row.user_id };
     });
   }

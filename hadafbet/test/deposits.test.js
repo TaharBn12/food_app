@@ -72,7 +72,7 @@ test('a deposit request is stored, reaches the admin, and approval adds money an
   assert.equal(notices.length, 1);
   assert.match(notices[0].title, /طلب الإيداع/);
   assert.match(notices[0].body, /قُبل/);
-  assert.equal(notices[0].link, 'index.html');
+  assert.equal(notices[0].link, 'deposit.html');
   assert.equal((await user('me')).user.unread, 1);
   await user('messages/read', {});
   assert.equal((await user('me')).user.unread, 0);

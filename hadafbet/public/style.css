@@ -536,6 +536,9 @@ textarea { width: 100%; font: inherit; color: inherit; padding: 8px 12px; border
 .menu-tabs .icon { width: 26px; height: 26px; color: var(--icon); }
 .menu-tabs [aria-current], .menu-tabs [aria-current] .icon { color: var(--accent-ink); }
 .menu-tabs [aria-current] { border-bottom-color: var(--accent); font-weight: 600; }
+.admin-tabs { gap: 8px; margin-bottom: 10px; }
+.admin-tabs a { flex: none; display: grid; align-items: center; min-height: 40px; padding: 4px 18px; border-radius: 14px; background: var(--card); color: inherit; white-space: nowrap; text-decoration: none; }
+.admin-tabs a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .events.tall { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); margin-bottom: 8px; }
 .events.tall .event { min-height: 84px; border-radius: 18px; }
 .events.tall .disc { width: 50px; height: 50px; }

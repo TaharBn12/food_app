@@ -53,7 +53,7 @@ function view(which) {
   const tab = views[which] ? which : 'top';
   return html`${user
       ? html`<div class="who"><span class="disc">${icon('user')}</span><a href="account.html"><strong><bdi>${user.firstName ? `${user.firstName} ${user.lastName}` : user.username}</bdi></strong><span>الملف الشخصي</span></a></div>
-        <div class="wallet-bar"><a href="wallet.html">${icon('wallet')}<b>${money(user.balance)}</b> ${DZD}</a><a class="btn primary" href="index.html">+ إيداع</a></div>`
+        <div class="wallet-bar"><a href="wallet.html">${icon('wallet')}<b>${money(user.balance)}</b> ${DZD}</a><a class="btn primary" href="deposit.html">+ إيداع</a></div>`
       : html`<section class="banner"><div><h2>سجّل وابدأ الآن</h2><p>أودع برصيدك، ومكافأة 100% على أول إيداع.</p>
           <a class="btn white" href="register.html">إنشاء حساب</a> <a class="btn outline" href="login.html">دخول</a></div></section>`}
     <nav class="menu-tabs" aria-label="أقسام القائمة">${TABS.map(([id, page, name, sign]) => html`<a href="${page}" ${id === tab && html`aria-current="page"`}>${icon(sign)}<span>${name}</span></a>`)}</nav>
