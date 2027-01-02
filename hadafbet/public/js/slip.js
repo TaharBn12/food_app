@@ -233,4 +233,13 @@ export function initSlip(callbacks) {
     const added = loadCode(event.target.code.value);
     toast(added ? `أُضيف ${added} إلى القسيمة` : 'لا يوجد في الرمز توقع متاح', added ? 'good' : 'bad');
   });
+  // A link like daily.html?code=... fills the slip and opens it.
+  const code = new URLSearchParams(location.search).get('code');
+  if (!code) return;
+  const added = loadCode(code);
+  if (added) document.body.classList.add('slip-open');
+  toast(added ? `أُضيف ${added} إلى القسيمة` : 'لا يوجد في الرمز توقع متاح', added ? 'good' : 'bad');
+  const url = new URL(location.href);
+  url.searchParams.delete('code');
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
